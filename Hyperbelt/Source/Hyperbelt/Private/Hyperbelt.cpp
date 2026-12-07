@@ -98,8 +98,11 @@ UHyperbeltConfig::UHyperbeltConfig()
     ConfigId = ::ConfigId();
     DisplayName = NSLOCTEXT("Hyperbelt", "ConfigName", "Hyperbelt");
     Description = NSLOCTEXT("Hyperbelt", "ConfigDescription",
-                            "Belt speed and how hard the game works to keep up with it. Changes apply the next "
-                            "time a save is loaded. In multiplayer the host's settings count.");
+                            "PERFORMANCE: the default speed costs nothing. Raising it makes the game simulate your whole "
+                            "factory more often, which lowers frame rate, more so in large factories. 30,000 items per "
+                            "minute simulates the factory 550 times a second; 120,000 needs 2,200. If your frame rate "
+                            "drops, lower the speed or the factory tick limit.\n\nChanges apply the next time a save is "
+                            "loaded. In multiplayer the host's settings count.");
     const auto Make = [this](const TCHAR *Name, UClass *Native, UClass *Concrete) {
         return CreateDefaultSubobject(Name, Native, Concrete, true, false);
     };
@@ -124,20 +127,21 @@ UHyperbeltConfig::UHyperbeltConfig()
     Slider(SpeedKey, MinSpeed, MaxSpeed, DefaultSpeed, NSLOCTEXT("Hyperbelt", "SpeedName", "Belt and lift speed (items per minute)"),
            NSLOCTEXT("Hyperbelt", "SpeedTip",
                      "How many items a Hyperbelt or Hyperlift carries per minute, rounded to the nearest 100. "
-                     "The default costs nothing. Above about 3,600 the whole factory simulates more often, which costs frame rate. "
-                     "Tested at 30,000; 120,000 is experimental."));
+                     "Performance: the default costs nothing. Above about 3,600 the whole factory simulates more often, "
+                     "which costs frame rate. Tested at 30,000; 120,000 is experimental."));
     Slider(TickLimitKey, MinTickLimit, MaxTickLimit, DefaultTickLimit,
            NSLOCTEXT("Hyperbelt", "TickLimitName", "Factory tick limit (ticks per second)"),
            NSLOCTEXT("Hyperbelt", "TickLimitTip",
                      "A belt needs one factory tick per item: 30,000 items per minute needs 500 ticks per second. "
-                     "Lower this if your frame rate suffers; belts then carry at most 60 times this value per "
-                     "minute and never lose items."));
+                     "Performance: lower this if your frame rate suffers. Belts then carry at most 60 times this value "
+                     "per minute and never lose items."));
     auto *FastTick = Cast<UConfigPropertyBool>(Make(FastTickKey, UConfigPropertyBool::StaticClass(),
                                                     WidgetClass<UConfigPropertyBool>(TEXT("BP_ConfigPropertyBool"))));
     FastTick->DisplayName = NSLOCTEXT("Hyperbelt", "FastTickName", "Faster factory tick");
     FastTick->Tooltip = NSLOCTEXT("Hyperbelt", "FastTickTip",
                                   "Lets the game simulate the factory several times per frame so belts reach their full "
-                                  "speed. Off: nothing is lost, but each belt carries about one item per frame.");
+                                  "speed. Performance: turn this off to remove all extra cost. Nothing is lost, but each "
+                                  "belt then carries about one item per frame.");
     FastTick->DefaultValue = FastTick->Value = true;
     Section->SectionProperties.Add(FastTickKey, FastTick);
     RootSection = Section;
