@@ -76,6 +76,9 @@ void SetText(UObject *Object, const TCHAR *Name, const FText &Value)
 
 // Fastest Hyperbelt chain (cm/s) that ticked since the world module last looked.
 std::atomic<float> FastestSeen{0.f};
+// One fast chain is sampled each second to measure how often the factory really ticks.
+std::atomic<AFGConveyorChainActor *> SampledChain{nullptr};
+std::atomic<int32> SampledTicks{0};
 
 // Sets the game's factory tick so a belt carrying PerMinute gets one tick per item; 0 restores the game's values.
 void SetFactoryTick(float PerMinute)
@@ -105,6 +108,11 @@ void SubStepChainTick(TCallScope<void (*)(AFGConveyorChainActor *, float)> &Scop
         Speed = FMath::Max(Speed, Segment.Speed);
     if (Speed > VanillaMaxSpeed)
     {
+        // Count this chain's ticks if it is the one being sampled this second (see the world module's timer).
+        AFGConveyorChainActor *None = nullptr;
+        SampledChain.compare_exchange_strong(None, Chain);
+        if (SampledChain.load(std::memory_order_relaxed) == Chain)
+            SampledTicks.fetch_add(1, std::memory_order_relaxed);
         // Chains tick on worker threads, so raise the shared maximum with a compare-exchange.
         float Seen = FastestSeen.load(std::memory_order_relaxed);
         while (Speed > Seen && !FastestSeen.compare_exchange_weak(Seen, Speed, std::memory_order_relaxed))
@@ -340,6 +348,20 @@ void UHyperbeltWorldModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
         return;
     // The factory tick follows the fastest Hyperbelt actually running, so unbuilt fast tiers cost nothing.
     World->GetTimerManager().SetTimer(
-        TickTimer, FTimerDelegate::CreateLambda([] { SetFactoryTick(FastestSeen.exchange(0.f) / AFGBuildableConveyorBase::ITEM_SPACING * 60.f); }),
+        TickTimer, FTimerDelegate::CreateLambda([] {
+            const float PerMinute = FastestSeen.exchange(0.f) / AFGBuildableConveyorBase::ITEM_SPACING * 60.f;
+            SetFactoryTick(PerMinute);
+            // Every 5 s while a fast belt runs: what the factory tick actually reaches. A belt moves at most one
+            // item per tick, so measured ticks x 60 is the real ceiling in items per minute.
+            static uint64 LastFrame = GFrameCounter;
+            static int32 Seconds = 0;
+            const int32 Ticks = SampledTicks.exchange(0);
+            SampledChain = nullptr;
+            const uint64 Frames = GFrameCounter - LastFrame;
+            LastFrame = GFrameCounter;
+            if (PerMinute > 0.f && ++Seconds % 5 == 0)
+                UE_LOG(LogHyperbelt, Display, TEXT("Last second: %d factory ticks (ceiling %d items/min, fastest belt set to %.0f), %llu frames"),
+                       Ticks, Ticks * 60, PerMinute, Frames);
+        }),
         1.0f, true);
 }
