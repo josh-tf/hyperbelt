@@ -143,6 +143,40 @@ for tier in TIERS:
         if not unreal.EditorAssetLibrary.save_loaded_asset(material):
             raise RuntimeError("Could not save " + material.get_name())
 
+# Lift trim (collars and rails, scripts/make-model.py), added around each lift section at runtime. Its material is the
+# tier's lift material with the trim's own textures, so it glows in the same colour and takes the lift's paint.
+tools.import_asset_tasks([import_task("SM_HyperliftTrimMk%d.obj" % tier, options, unreal.FbxFactory()) for tier in TIERS]
+                         + [import_task("T_HyperliftTrim_%s_Mk%d.png" % (kind, tier)) for tier in TIERS
+                            for kind in ("BC", "Refl", "AOMasks")]
+                         + [import_task("T_HyperliftTrim_N.png")])
+normal = load("T_HyperliftTrim_N")
+normal.set_editor_property("srgb", False)
+normal.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+unreal.EditorAssetLibrary.save_loaded_asset(normal)
+for tier in TIERS:
+    textures = {"Albedo": load("T_HyperliftTrim_BC_Mk%d" % tier), "ReflectionMap": load("T_HyperliftTrim_Refl_Mk%d" % tier),
+                "AOMasks": load("T_HyperliftTrim_AOMasks_Mk%d" % tier), "Normal": normal}
+    for name in ("ReflectionMap", "AOMasks"):
+        textures[name].set_editor_property("srgb", False)
+        textures[name].set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+    for texture in textures.values():
+        texture.set_editor_property("filter", unreal.TextureFilter.TF_NEAREST)
+        unreal.EditorAssetLibrary.save_loaded_asset(texture)
+    material = tools.create_asset("MI_HyperliftTrimMk%d" % tier, "/Hyperbelt", unreal.MaterialInstanceConstant,
+                                  unreal.MaterialInstanceConstantFactoryNew())
+    L.set_material_instance_parent(material, load("MI_HyperliftMidMk%d" % tier))
+    for name, texture in textures.items():
+        L.set_material_instance_texture_parameter_value(material, name, texture)
+    L.update_material_instance(material)
+    unreal.EditorAssetLibrary.save_loaded_asset(material)
+    trim = load("SM_HyperliftTrimMk%d" % tier)
+    extent = trim.get_bounds().box_extent
+    if not (0.5 < extent.x < 0.6 and 0.5 < extent.y < 0.6):
+        raise RuntimeError("SM_HyperliftTrimMk%d was imported with the wrong size or axes: %s" % (tier, extent))
+    trim.set_material(0, material)
+    if not unreal.EditorAssetLibrary.save_loaded_asset(trim):
+        raise RuntimeError("Could not save SM_HyperliftTrimMk%d" % tier)
+
 # The MAM research tree: three nodes in a column, Mk.1 at the top, each leading to the next.
 # The node data is a Blueprint struct, so it is filled in from text with the game's own field names.
 X, Y = "X_2_3FF107F84D30EB52DD50898C7D2CAD67", "Y_4_F18C5B824136D7759146338CAA496F0A"
