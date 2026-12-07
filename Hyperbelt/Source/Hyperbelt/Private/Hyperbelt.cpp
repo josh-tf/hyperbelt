@@ -82,20 +82,23 @@ std::atomic<float> FastestSeen{0.f};
 // One fast chain is sampled each second to measure how often the factory really ticks.
 std::atomic<AFGConveyorChainActor *> SampledChain{nullptr};
 std::atomic<int32> SampledTicks{0};
+// Only chains at least this fast (cm/s; last second's fastest) are sampled, so the log describes the fastest belt.
+std::atomic<float> SampleFrom{0.f}, SampledSpeed{0.f};
 // ponytail: diagnostics for the ~5% shortfall at 30,000 (0.5.1); remove once it is understood.
 // Items entering and leaving the sampled chain, with sums of the entry arguments in 1/100 cm and 1/100 ms.
-std::atomic<int32> Enqueued{0}, Grabbed{0}, GrabFailed{0};
+std::atomic<int32> Enqueued{0}, Grabbed{0}, GrabFailed{0}, SplitTicks{0};
 std::atomic<int64> OffsetSum{0}, DebtSum{0}, SpaceSum{0};
 std::atomic<int32> OffsetMax{0}, SpaceMin{INT32_MAX};
 
-// Sets the game's factory tick so a belt carrying PerMinute gets one tick per item; 0 restores the game's values.
+// Sets the game's factory tick so the fastest belt moves under MaxStepDistance per tick (so the chain hook below
+// does not have to split it: split ticks lost ~5% at 30,000); 0 restores the game's values.
 void SetFactoryTick(float PerMinute)
 {
     UFGFactoryTickSettings *Tick = GetMutableDefault<UFGFactoryTickSettings>();
     static const float VanillaMaxDelta = Tick->mMaxFactoryDeltaTime;
     static const int32 VanillaMaxSubsteps = Tick->mMaxSubsteps;
-    // Plus 10% so a slightly long tick does not cost throughput.
-    const float WantedHz = PerMinute / 60.f * 1.1f;
+    // cm/s over 95% of the step limit, so slightly long ticks stay under it too.
+    const float WantedHz = PerMinute * AFGBuildableConveyorBase::ITEM_SPACING / 60.f / (MaxStepDistance * 0.95f);
     const bool bFaster = WantedHz > 0.f && 1.f / WantedHz < VanillaMaxDelta;
     const float Delta = bFaster ? 1.f / WantedHz : VanillaMaxDelta;
     // Enough sub-steps to hold the rate down to 15 fps; below that the game clamps the delta.
@@ -117,8 +120,6 @@ void SubStepChainTick(TCallScope<void (*)(AFGConveyorChainActor *, float)> &Scop
     if (Speed > VanillaMaxSpeed)
     {
         // Count this chain's ticks if it is the one being sampled this second (see the world module's timer).
-        AFGConveyorChainActor *None = nullptr;
-        SampledChain.compare_exchange_strong(None, Chain);
         if (SampledChain.load(std::memory_order_relaxed) == Chain)
             SampledTicks.fetch_add(1, std::memory_order_relaxed);
         // Chains tick on worker threads, so raise the shared maximum with a compare-exchange.
@@ -132,6 +133,8 @@ void SubStepChainTick(TCallScope<void (*)(AFGConveyorChainActor *, float)> &Scop
         return; // the game's own call goes ahead untouched
     // ponytail: capped at 64 sub-steps; only reached before the tick rate has caught up, at very low fps.
     const int32 Capped = FMath::Min(Steps, 64);
+    if (Chain == SampledChain.load(std::memory_order_relaxed))
+        SplitTicks.fetch_add(1, std::memory_order_relaxed);
     // Calling the scope runs the game's original tick and marks it done, so it is not run again.
     for (int32 i = 0; i < Capped; ++i)
         Scope(Chain, DeltaTime / Capped);
@@ -222,6 +225,14 @@ void UHyperbeltGameInstanceModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
     SUBSCRIBE_METHOD(AFGConveyorChainActor::Factory_Tick, &SubStepChainTick);
     SUBSCRIBE_METHOD(AFGConveyorChainActor::Factory_EnqueueItem,
                      [](auto &Scope, AFGConveyorChainActor *Chain, const FInventoryItem &, float InitialOffset, float TimeDebt) {
+                         // Sample the first chain this second that takes an item in and is as fast as last second's fastest.
+                         float Speed = 0.f;
+                         for (const FConveyorChainSplineSegment &Segment : Chain->GetChainSegments())
+                             Speed = FMath::Max(Speed, Segment.Speed);
+                         AFGConveyorChainActor *None = nullptr;
+                         if (Speed > VanillaMaxSpeed && Speed >= SampleFrom.load(std::memory_order_relaxed) &&
+                             SampledChain.compare_exchange_strong(None, Chain))
+                             SampledSpeed = Speed;
                          if (Chain != SampledChain.load(std::memory_order_relaxed))
                              return;
                          const int32 Space = FMath::RoundToInt32(Chain->GetCachedAvailableSpace_Threadsafe() * 100.f);
@@ -368,7 +379,9 @@ void UHyperbeltWorldModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
     // The factory tick follows the fastest Hyperbelt actually running, so unbuilt fast tiers cost nothing.
     World->GetTimerManager().SetTimer(
         TickTimer, FTimerDelegate::CreateLambda([] {
-            const float PerMinute = FastestSeen.exchange(0.f) / AFGBuildableConveyorBase::ITEM_SPACING * 60.f;
+            const float Fastest = FastestSeen.exchange(0.f);
+            SampleFrom = Fastest;
+            const float PerMinute = Fastest / AFGBuildableConveyorBase::ITEM_SPACING * 60.f;
             SetFactoryTick(PerMinute);
             // Every 5 s while a fast belt runs: what the factory tick actually reaches. A belt moves at most one
             // item per tick, so measured ticks x 60 is the real ceiling in items per minute.
@@ -378,6 +391,7 @@ void UHyperbeltWorldModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
             SampledChain = nullptr;
             const uint64 Frames = GFrameCounter - LastFrame;
             LastFrame = GFrameCounter;
+            const int32 Split = SplitTicks.exchange(0);
             const int32 In = Enqueued.exchange(0), Out = Grabbed.exchange(0), OutFailed = GrabFailed.exchange(0);
             const double Per = FMath::Max(In, 1) * 100.0;
             const double Offset = OffsetSum.exchange(0) / Per, Debt = DebtSum.exchange(0) / Per, Space = SpaceSum.exchange(0) / Per;
@@ -387,8 +401,8 @@ void UHyperbeltWorldModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
                 UE_LOG(LogHyperbelt, Display, TEXT("Last second: %d factory ticks (ceiling %d items/min, fastest belt set to %.0f), %llu frames"),
                        Ticks, Ticks * 60, PerMinute, Frames);
                 UE_LOG(LogHyperbelt, Display,
-                       TEXT("  sampled belt: %d in, %d out, %d empty grabs; entry offset avg %.1f max %.1f cm, time debt avg %.3f ms, free space avg %.1f min %.1f cm"),
-                       In, Out, OutFailed, Offset, MaxOffset, Debt, Space, In ? MinSpace : 0.f);
+                       TEXT("  sampled belt (%.0f items/min, %d ticks split): %d in, %d out, %d empty grabs; entry offset avg %.1f max %.1f cm, time debt avg %.3f ms, free space avg %.1f min %.1f cm"),
+                       SampledSpeed.load() / AFGBuildableConveyorBase::ITEM_SPACING * 60.f, Split, In, Out, OutFailed, Offset, MaxOffset, Debt, Space, In ? MinSpace : 0.f);
             }
         }),
         1.0f, true);
