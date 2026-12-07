@@ -1,0 +1,21 @@
+{
+  "FileVersion": 3,
+  "Version": 0,
+  "VersionName": "0.0.3",
+  "SemVersion": "0.0.3",
+  "FriendlyName": "Belt Speed V2",
+  "Description": "Throwaway test (sub-stepping hook): retunes the vanilla Mk.1-Mk.6 belts to very high speeds to find where items are lost. Not for normal play.",
+  "CreatedBy": "josh-tf",
+  "Category": "Logistics",
+  "CanContainContent": false,
+  "EnabledByDefault": true,
+  "IsBetaVersion": true,
+  "GameVersion": ">=520140",
+  "AcceptsAnyRemoteVersion": true,
+  "Modules": [
+    { "Name": "BeltSpeedV2", "Type": "Runtime", "LoadingPhase": "PostDefault" }
+  ],
+  "Plugins": [
+    { "Name": "SML", "Enabled": true, "SemVersion": "^3.12.1" }
+  ]
+}
