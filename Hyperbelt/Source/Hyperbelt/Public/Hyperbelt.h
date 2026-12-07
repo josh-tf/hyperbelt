@@ -18,52 +18,29 @@ class HYPERBELT_API UHyperbeltConfig : public UModConfiguration
     UHyperbeltConfig();
 };
 
-/** Build menu entry. Its buildable, icons and category are filled in at startup from the vanilla Mk.6. */
-UCLASS(Abstract)
+/** Build menu entry; one Blueprint child per tier and part (scripts/make-assets.py). Filled in at startup. */
+UCLASS(Blueprintable)
 class HYPERBELT_API UHyperbeltDescriptor : public UFGBuildingDescriptor
 {
     GENERATED_BODY()
   public:
-    void Setup(UClass *Buildable, const UObject *VanillaDescriptor, const FText &Name, const FText &Description);
-};
-UCLASS()
-class HYPERBELT_API UHyperbeltBeltDescriptor : public UHyperbeltDescriptor
-{
-    GENERATED_BODY()
-};
-UCLASS()
-class HYPERBELT_API UHyperbeltLiftDescriptor : public UHyperbeltDescriptor
-{
-    GENERATED_BODY()
+    void Setup(UClass *Buildable, const UObject *VanillaDescriptor, const FText &Name, const FText &Description, int32 Tier);
 };
 
-UCLASS(Abstract)
+UCLASS(Blueprintable)
 class HYPERBELT_API UHyperbeltRecipe : public UFGRecipe
 {
     GENERATED_BODY()
   public:
     UHyperbeltRecipe();
-};
-UCLASS()
-class HYPERBELT_API UHyperbeltBeltRecipe : public UHyperbeltRecipe
-{
-    GENERATED_BODY()
-  public:
-    UHyperbeltBeltRecipe();
-};
-UCLASS()
-class HYPERBELT_API UHyperbeltLiftRecipe : public UHyperbeltRecipe
-{
-    GENERATED_BODY()
-  public:
-    UHyperbeltLiftRecipe();
+    void SetProduct(TSubclassOf<UFGItemDescriptor> Descriptor) { mProduct = {FItemAmount(Descriptor, 1)}; }
 };
 UCLASS()
 class HYPERBELT_API UHyperbeltUnlock : public UFGUnlockRecipe
 {
     GENERATED_BODY()
   public:
-    UHyperbeltUnlock();
+    void Add(TSubclassOf<UFGRecipe> Recipe) { mRecipes.AddUnique(Recipe); }  // the game's AddRecipe is editor only
 };
 UCLASS()
 class HYPERBELT_API UHyperbeltSchematic : public UFGSchematic
@@ -82,7 +59,7 @@ class HYPERBELT_API UHyperbeltGameInstanceModule : public UGameInstanceModule
     virtual void DispatchLifecycleEvent(ELifecyclePhase Phase) override;
 
   private:
-    /** Reads the settings and applies belt speed, names and the factory tick rate. */
+    /** Reads the settings and applies each tier's speed and names. */
     void Apply();
 };
 UCLASS()
@@ -94,5 +71,5 @@ class HYPERBELT_API UHyperbeltWorldModule : public UGameWorldModule
     virtual void DispatchLifecycleEvent(ELifecyclePhase Phase) override;
 
   private:
-    FTimerHandle UnlockTimer;
+    FTimerHandle UnlockTimer, TickTimer;
 };

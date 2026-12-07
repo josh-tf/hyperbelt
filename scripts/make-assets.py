@@ -1,28 +1,34 @@
-"""Run inside the CSS Unreal Editor: creates Hyperbelt's two Blueprint classes.
+"""Run inside the CSS Unreal Editor: creates Hyperbelt's Blueprint classes and belt models.
 
-They are empty children of the vanilla Mk.6 belt and lift, so they inherit the game's mesh,
-hologram and behaviour. Speed and names are set at runtime from the mod settings.
+Per tier: a belt and a lift (empty children of the vanilla Mk.6, so they inherit hologram and behaviour), plus a
+build menu descriptor and a recipe for each. Speeds, names and recipe products are set at runtime from the settings.
 """
 import unreal
 
+TIERS = (1, 2, 3)
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 base = "/Game/FactoryGame/Buildable/Factory/"
-for name, parent in (
-    ("Build_Hyperbelt", base + "ConveyorBeltMk6/Build_ConveyorBeltMk6"),
-    ("Build_Hyperlift", base + "ConveyorLiftMk6/Build_ConveyorLiftMk6"),
-):
-    parent_class = unreal.EditorAssetLibrary.load_blueprint_class(parent)
+
+
+def blueprint(name, parent_class):
     if parent_class is None:
-        raise RuntimeError("Missing parent Blueprint: " + parent)
+        raise RuntimeError("Missing parent class for " + name)
     factory = unreal.BlueprintFactory()
     factory.set_editor_property("parent_class", parent_class)
-    blueprint = tools.create_asset(name, "/Hyperbelt", unreal.Blueprint, factory)
-    if blueprint is None:
+    asset = tools.create_asset(name, "/Hyperbelt", unreal.Blueprint, factory)
+    if asset is None:
         raise RuntimeError("Could not create " + name)
-    unreal.BlueprintEditorLibrary.compile_blueprint(blueprint)
-    if not unreal.EditorAssetLibrary.save_loaded_asset(blueprint):
+    unreal.BlueprintEditorLibrary.compile_blueprint(asset)
+    if not unreal.EditorAssetLibrary.save_loaded_asset(asset):
         raise RuntimeError("Could not save " + name)
-    unreal.log("Hyperbelt: created " + name)
+    return asset
+
+
+for tier in TIERS:
+    for part, parent in (("Hyperbelt", "ConveyorBeltMk6/Build_ConveyorBeltMk6"), ("Hyperlift", "ConveyorLiftMk6/Build_ConveyorLiftMk6")):
+        blueprint("Build_%sMk%d" % (part, tier), unreal.EditorAssetLibrary.load_blueprint_class(base + parent))
+        blueprint("Desc_%sMk%d" % (part, tier), unreal.load_class(None, "/Script/Hyperbelt.HyperbeltDescriptor"))
+        blueprint("Recipe_%sMk%d" % (part, tier), unreal.load_class(None, "/Script/Hyperbelt.HyperbeltRecipe"))
 
 # The belt's own model (scripts/make-model.py writes the sources into assets/).
 from pathlib import Path
@@ -51,8 +57,8 @@ options.import_textures = False
 options.static_mesh_import_data.combine_meshes = True
 options.static_mesh_import_data.auto_generate_collision = False  # the belt has its own collision proxy
 options.static_mesh_import_data.generate_lightmap_u_vs = False
-tools.import_asset_tasks([import_task("SM_Hyperbelt.obj", options, unreal.FbxFactory()),
-                          import_task("T_Hyperbelt_BC.png"), import_task("T_Hyperbelt_MREO.png")])
+tools.import_asset_tasks([import_task("SM_HyperbeltMk%d.obj" % tier, options, unreal.FbxFactory()) for tier in TIERS]
+                         + [import_task("T_Hyperbelt_%s_Mk%d.png" % (kind, tier)) for tier in TIERS for kind in ("BC", "MREO")])
 
 
 def load(name):
@@ -62,37 +68,35 @@ def load(name):
     return asset
 
 
-mesh, colour, masks = load("SM_Hyperbelt"), load("T_Hyperbelt_BC"), load("T_Hyperbelt_MREO")
-bounds = mesh.get_bounds()
-unreal.log("Hyperbelt: mesh origin %s extent %s" % (bounds.origin, bounds.box_extent))
-# The spline deform reads distance along the belt from local X, so a rotated import would bend wrongly.
-if abs(bounds.origin.x - 100) > 1 or abs(bounds.box_extent.x - 100) > 1 or abs(bounds.box_extent.y - 95) > 1:
-    raise RuntimeError("SM_Hyperbelt was imported with the wrong axes")
-masks.set_editor_property("srgb", False)
-masks.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
-unreal.EditorAssetLibrary.save_loaded_asset(masks)
-
 L = unreal.MaterialEditingLibrary
-material = tools.create_asset("MI_Hyperbelt", "/Hyperbelt", unreal.MaterialInstanceConstant,
-                              unreal.MaterialInstanceConstantFactoryNew())
-L.set_material_instance_parent(material, unreal.EditorAssetLibrary.load_asset(
-    "/Game/FactoryGame/MasterMaterials/MM_ConveyorBelt"))
-L.set_material_instance_texture_parameter_value(material, "BaseColour", colour)
-L.set_material_instance_texture_parameter_value(material, "Relf", masks)
-L.set_material_instance_scalar_parameter_value(material, "EmissiveStrength", 5.0)
-L.set_material_instance_scalar_parameter_value(material, "DefaultOffset", 20.0)  # as Mk.6: where the spline data starts
-L.set_material_instance_vector_parameter_value(material, "EmissiveColour", unreal.LinearColor(1.0, 1.0, 1.0, 1.0))
-L.update_material_instance(material)
-unreal.EditorAssetLibrary.save_loaded_asset(material)
-mesh.set_material(0, material)
-unreal.EditorAssetLibrary.save_loaded_asset(mesh)
+parent = unreal.EditorAssetLibrary.load_asset("/Game/FactoryGame/MasterMaterials/MM_ConveyorBelt")
+for tier in TIERS:
+    tier_mesh, masks = load("SM_HyperbeltMk%d" % tier), load("T_Hyperbelt_MREO_Mk%d" % tier)
+    bounds = tier_mesh.get_bounds()
+    # The spline deform reads distance along the belt from local X, so a rotated import would bend wrongly.
+    if abs(bounds.origin.x - 100) > 1 or abs(bounds.box_extent.x - 100) > 1 or abs(bounds.box_extent.y - 95) > 1:
+        raise RuntimeError("SM_HyperbeltMk%d was imported with the wrong axes" % tier)
+    masks.set_editor_property("srgb", False)
+    masks.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+    unreal.EditorAssetLibrary.save_loaded_asset(masks)
+    material = tools.create_asset("MI_HyperbeltMk%d" % tier, "/Hyperbelt", unreal.MaterialInstanceConstant,
+                                  unreal.MaterialInstanceConstantFactoryNew())
+    L.set_material_instance_parent(material, parent)
+    L.set_material_instance_texture_parameter_value(material, "BaseColour", load("T_Hyperbelt_BC_Mk%d" % tier))
+    L.set_material_instance_texture_parameter_value(material, "Relf", masks)
+    L.set_material_instance_scalar_parameter_value(material, "EmissiveStrength", 5.0)
+    L.set_material_instance_scalar_parameter_value(material, "DefaultOffset", 20.0)  # as Mk.6: where the spline data starts
+    L.set_material_instance_vector_parameter_value(material, "EmissiveColour", unreal.LinearColor(1.0, 1.0, 1.0, 1.0))
+    L.update_material_instance(material)
+    unreal.EditorAssetLibrary.save_loaded_asset(material)
+    tier_mesh.set_material(0, material)
+    unreal.EditorAssetLibrary.save_loaded_asset(tier_mesh)
 
-belt = unreal.EditorAssetLibrary.load_asset("/Hyperbelt/Build_Hyperbelt")
-unreal.get_default_object(belt.generated_class()).set_editor_property("mMesh", mesh)
-unreal.BlueprintEditorLibrary.compile_blueprint(belt)
-if not unreal.EditorAssetLibrary.save_loaded_asset(belt):
-    raise RuntimeError("Could not save Build_Hyperbelt")
-got = unreal.get_default_object(belt.generated_class()).get_editor_property("mMesh")
-if got != mesh:
-    raise RuntimeError("Build_Hyperbelt did not keep the new mesh")
-unreal.log("Hyperbelt: belt model attached")
+    belt = unreal.EditorAssetLibrary.load_asset("/Hyperbelt/Build_HyperbeltMk%d" % tier)
+    unreal.get_default_object(belt.generated_class()).set_editor_property("mMesh", tier_mesh)
+    unreal.BlueprintEditorLibrary.compile_blueprint(belt)
+    if not unreal.EditorAssetLibrary.save_loaded_asset(belt):
+        raise RuntimeError("Could not save " + belt.get_name())
+    if unreal.get_default_object(belt.generated_class()).get_editor_property("mMesh") != tier_mesh:
+        raise RuntimeError(belt.get_name() + " did not keep the new mesh")
+unreal.log("Hyperbelt: belt models attached")

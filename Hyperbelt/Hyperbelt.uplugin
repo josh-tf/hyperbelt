@@ -1,10 +1,10 @@
 {
   "FileVersion": 3,
   "Version": 0,
-  "VersionName": "0.1.3",
-  "SemVersion": "0.1.3",
+  "VersionName": "0.2.0",
+  "SemVersion": "0.2.0",
   "FriendlyName": "Hyperbelt",
-  "Description": "A conveyor belt and lift with a speed you set, up to 30,000 items per minute and beyond, without losing items.",
+  "Description": "Three tiers of conveyor belt and lift with speeds you set, up to 30,000 items per minute and beyond, without losing items. Performance: once a fast tier is built, the game simulates the whole factory more often, which costs frame rate.",
   "CreatedBy": "josh-tf",
   "CreatedByURL": "https://github.com/josh-tf",
   "Category": "Logistics",
