@@ -83,3 +83,18 @@ Loss starts between 4,800 and 9,600, which brackets the predicted threshold of o
 so the loss is the game's chain code, not that mod. The threshold scales with fps (predicted 3,600/min at
 60 fps, not yet tested), so no fixed speed above vanilla is safe on every machine. Not yet tested: a long
 belt, and a lower frame rate.
+
+## Sub-stepping result (2026-12-08, BeltSpeedV2 0.0.3, Josh, CL 523335)
+
+BeltSpeedV2 hooks `AFGConveyorChainActor::Factory_Tick` with SML and, for chains faster than a vanilla
+Mk.6, calls the game's original tick several times per frame with a smaller time step so no item moves
+more than 100 cm per call. Same test as above (one-foundation belt, 500 screws, about 140 fps), this time
+with other mods loaded (MkPlus, Teleport Logistics and others).
+
+All six tiers, 2,400 to 30,000 items/min, delivered 500 of 500. The log confirms the hook installed and
+fired, with no crash or conveyor errors.
+
+So the loss is in the chain's movement step when an item moves more than one slot per call, and a real
+belt can be made lossless with this one small hook. Not yet measured: actual throughput (expected to be
+rounded down to whole items per frame at the receiving end), a long belt, low fps, belts feeding
+splitters or machines, and multiplayer clients.
