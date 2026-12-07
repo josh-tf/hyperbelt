@@ -34,8 +34,10 @@ namespace
 const TCHAR *SpeedKey = TEXT("ItemsPerMinute");
 const TCHAR *FastTickKey = TEXT("FastFactoryTick");
 const TCHAR *TickLimitKey = TEXT("FactoryTickLimit");
-constexpr float DefaultSpeed = 30000.f, MinSpeed = 1200.f, MaxSpeed = 120000.f;
-constexpr float DefaultTickLimit = 1000.f, MinTickLimit = 100.f, MaxTickLimit = 2400.f;
+// Default is "vanilla plus": twice a Mk.6, slow enough to need no extra factory ticks above 45 fps.
+constexpr float DefaultSpeed = 2400.f, MinSpeed = 1200.f, MaxSpeed = 120000.f;
+// The limit defaults to its maximum so the speed slider works alone; players lower it to protect frame rate.
+constexpr float DefaultTickLimit = 2400.f, MinTickLimit = 100.f, MaxTickLimit = 2400.f;
 // Fastest vanilla belt (Mk.6), cm/s. Chains at or below this are left exactly as the game runs them.
 constexpr float VanillaMaxSpeed = 2400.f;
 // Furthest an item may move per chain sub-step, cm. Loss was measured somewhere between 69 and 137.
@@ -122,7 +124,8 @@ UHyperbeltConfig::UHyperbeltConfig()
     Slider(SpeedKey, MinSpeed, MaxSpeed, DefaultSpeed, NSLOCTEXT("Hyperbelt", "SpeedName", "Belt and lift speed (items per minute)"),
            NSLOCTEXT("Hyperbelt", "SpeedTip",
                      "How many items a Hyperbelt or Hyperlift carries per minute, rounded to the nearest 100. "
-                     "Tested at 30,000. Higher speeds make the whole factory simulate more often and cost frame rate."));
+                     "The default costs nothing. Above about 3,600 the whole factory simulates more often, which costs frame rate. "
+                     "Tested at 30,000; 120,000 is experimental."));
     Slider(TickLimitKey, MinTickLimit, MaxTickLimit, DefaultTickLimit,
            NSLOCTEXT("Hyperbelt", "TickLimitName", "Factory tick limit (ticks per second)"),
            NSLOCTEXT("Hyperbelt", "TickLimitTip",
