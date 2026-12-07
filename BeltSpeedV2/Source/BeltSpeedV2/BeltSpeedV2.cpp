@@ -10,10 +10,17 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "FGConveyorChainActor.h"
+#include "FGFactoryConnectionComponent.h"
 #include "Modules/ModuleManager.h"
 #include "Patching/NativeHookManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogBeltSpeedV2, Log, All);
+
+// Tuning knobs, values 7 and 8 in the override file.
+// Furthest an item may move per sub-step, in cm. Loss was seen somewhere between 69 and 137.
+static float GMaxStepDistance = 100.f;
+// 1 = the hook also pulls items onto the belt after every sub-step (the game pulls once per frame).
+static bool GExtraPulls = true;
 
 static void ApplyBeltSpeeds()
 {
@@ -30,8 +37,11 @@ static void ApplyBeltSpeeds()
         {
             if (const float Value = FCString::Atof(*Parts[i]); Value > 0.f) PerMinute[i] = Value;
         }
+        if (Parts.Num() > 6 && FCString::Atof(*Parts[6]) > 0.f) GMaxStepDistance = FCString::Atof(*Parts[6]);
+        if (Parts.Num() > 7) GExtraPulls = FCString::Atoi(*Parts[7]) != 0;
     }
     UE_LOG(LogBeltSpeedV2, Display, TEXT("Override file %s: %s"), *Override, Text.IsEmpty() ? TEXT("not used") : TEXT("read"));
+    UE_LOG(LogBeltSpeedV2, Display, TEXT("Step distance %.0f cm, extra pulls %s"), GMaxStepDistance, GExtraPulls ? TEXT("on") : TEXT("off"));
 
     const FFloatProperty* Speed = FindFProperty<FFloatProperty>(AFGBuildableConveyorBase::StaticClass(), TEXT("mSpeed"));
     for (int32 i = 0; i < 6; ++i)
@@ -59,8 +69,6 @@ static void ApplyBeltSpeeds()
 
 // Fastest vanilla belt (Mk.6). Chains at or below this are left exactly as the game runs them.
 static constexpr float VanillaMaxSpeed = 2400.f;
-// Furthest an item may move per sub-step, in cm. Below ITEM_SPACING (120) with some margin.
-static constexpr float MaxStepDistance = 100.f;
 
 static float ChainSpeed(AFGConveyorChainActor* Chain)
 {
@@ -70,7 +78,7 @@ static float ChainSpeed(AFGConveyorChainActor* Chain)
 }
 
 // Diagnostics for fast chains only, logged about once a second: where items enter and leave.
-static std::atomic<int32> GFrames{0}, GSubSteps{0}, GEnqueued{0}, GEnqueuedInTick{0}, GGrabbed{0};
+static std::atomic<int32> GFrames{0}, GSubSteps{0}, GEnqueued{0}, GEnqueuedInTick{0}, GGrabbed{0}, GExtra{0};
 static std::atomic<double> GNextLog{0.0};
 static thread_local bool GInChainTick = false;
 
@@ -80,16 +88,39 @@ static void LogCounters()
     double Next = GNextLog.load();
     if (Now < Next || !GNextLog.compare_exchange_strong(Next, Now + 1.0)) return;
     const int32 Frames = GFrames.exchange(0), SubSteps = GSubSteps.exchange(0), Enqueued = GEnqueued.exchange(0);
-    const int32 InTick = GEnqueuedInTick.exchange(0), Grabbed = GGrabbed.exchange(0);
+    const int32 InTick = GEnqueuedInTick.exchange(0), Grabbed = GGrabbed.exchange(0), Extra = GExtra.exchange(0);
     if (Enqueued == 0 && Grabbed == 0) return;
-    UE_LOG(LogBeltSpeedV2, Display, TEXT("Last second, fast chains: ticks=%d substeps=%d enqueued=%d (inside chain tick %d) grabbed=%d"),
-           Frames, SubSteps, Enqueued, InTick, Grabbed);
+    UE_LOG(LogBeltSpeedV2, Display, TEXT("Last second, fast chains: ticks=%d substeps=%d enqueued=%d (inside chain tick %d, by extra pulls %d) grabbed=%d"),
+           Frames, SubSteps, Enqueued, InTick, Extra, Grabbed);
+}
+
+// The game's tick puts at most one item per frame onto a chain (measured: enqueued == frames).
+// After each sub-step, pull more from whatever feeds the chain while there is a free slot.
+// Inferred from the headers, not verified: initialOffset is the new item's distance from the belt
+// start, so placing it one ITEM_SPACING behind the newest item keeps the belt exactly full.
+static void PullOntoChain(AFGConveyorChainActor* Chain)
+{
+    static const FObjectPropertyBase* InputProperty =
+        FindFProperty<FObjectPropertyBase>(AFGConveyorChainActor::StaticClass(), TEXT("mConnection0"));
+    UFGFactoryConnectionComponent* Input =
+        InputProperty ? Cast<UFGFactoryConnectionComponent>(InputProperty->GetObjectPropertyValue_InContainer(Chain)) : nullptr;
+    if (!Input || !Input->IsConnected()) return;
+    for (int32 i = 0; i < 8; ++i)
+    {
+        const float Space = Chain->GetAvailableSpace();
+        if (Space <= AFGBuildableConveyorBase::ITEM_SPACING) return;
+        FInventoryItem Item;
+        float OffsetBeyond = 0.f;
+        if (!Input->Factory_GrabOutput(Item, OffsetBeyond)) return;
+        Chain->Factory_EnqueueItem(Item, Space - AFGBuildableConveyorBase::ITEM_SPACING);
+        GExtra++;
+    }
 }
 
 static void SubStepChainTick(TCallScope<void (*)(AFGConveyorChainActor*, float)>& Scope, AFGConveyorChainActor* Chain, float DeltaTime)
 {
     const float Speed = ChainSpeed(Chain);
-    const int32 Steps = Speed > VanillaMaxSpeed ? FMath::CeilToInt32(Speed * DeltaTime / MaxStepDistance) : 1;
+    const int32 Steps = Speed > VanillaMaxSpeed ? FMath::CeilToInt32(Speed * DeltaTime / GMaxStepDistance) : 1;
     if (Steps <= 1) return; // the game's own call goes ahead untouched
     // ponytail: capped at 64 sub-steps (30k/min below ~10 fps moves further per step); raise if low fps matters.
     const int32 Capped = FMath::Min(Steps, 64);
@@ -103,7 +134,11 @@ static void SubStepChainTick(TCallScope<void (*)(AFGConveyorChainActor*, float)>
     // Each call runs the game's original tick with a slice of the frame. Calling the scope
     // also marks the original as done, so it is not run again with the full DeltaTime.
     GInChainTick = true;
-    for (int32 i = 0; i < Capped; ++i) Scope(Chain, DeltaTime / Capped);
+    for (int32 i = 0; i < Capped; ++i)
+    {
+        Scope(Chain, DeltaTime / Capped);
+        if (GExtraPulls) PullOntoChain(Chain);
+    }
     GInChainTick = false;
     LogCounters();
 }
