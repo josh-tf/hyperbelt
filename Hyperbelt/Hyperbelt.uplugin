@@ -1,0 +1,22 @@
+{
+  "FileVersion": 3,
+  "Version": 0,
+  "VersionName": "0.1.0",
+  "SemVersion": "0.1.0",
+  "FriendlyName": "Hyperbelt",
+  "Description": "A conveyor belt and lift with a speed you set, up to 30,000 items per minute and beyond, without losing items.",
+  "CreatedBy": "josh-tf",
+  "CreatedByURL": "https://github.com/josh-tf",
+  "Category": "Logistics",
+  "CanContainContent": true,
+  "EnabledByDefault": true,
+  "IsBetaVersion": true,
+  "GameVersion": ">=520140",
+  "AcceptsAnyRemoteVersion": false,
+  "Modules": [
+    { "Name": "Hyperbelt", "Type": "Runtime", "LoadingPhase": "PostDefault" }
+  ],
+  "Plugins": [
+    { "Name": "SML", "Enabled": true, "SemVersion": "^3.12.1" }
+  ]
+}

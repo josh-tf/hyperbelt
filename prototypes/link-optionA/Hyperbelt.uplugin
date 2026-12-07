@@ -1,0 +1,21 @@
+{
+  "FileVersion": 3,
+  "Version": 0,
+  "VersionName": "0.0.1",
+  "SemVersion": "0.0.1",
+  "FriendlyName": "Hyperbelt (prototype)",
+  "Description": "Prototype: a link buildable that moves 30,000 items/min between two buildings without using the game's belt code. Test builds only.",
+  "CreatedBy": "josh-tf",
+  "Category": "Logistics",
+  "CanContainContent": false,
+  "EnabledByDefault": true,
+  "IsBetaVersion": true,
+  "GameVersion": ">=520140",
+  "AcceptsAnyRemoteVersion": false,
+  "Modules": [
+    { "Name": "Hyperbelt", "Type": "Runtime", "LoadingPhase": "PostDefault" }
+  ],
+  "Plugins": [
+    { "Name": "SML", "Enabled": true, "SemVersion": "^3.12.1" }
+  ]
+}
