@@ -1,0 +1,135 @@
+"""Renders the build menu icons, the mod icon and preview images from the generated models. Needs numpy.
+
+A small software rasteriser, because the build box has no GPU or Blender. Lighting is flat and nothing
+glows, so previews only show shape, pattern and colour. Run scripts/make-model.py first.
+Usage: make-icons.py [--previews]   (icons go to assets/icons and Hyperbelt/Resources, previews to preview/)
+"""
+import struct
+import sys
+import zlib
+from pathlib import Path
+
+import numpy as np
+
+root = Path(__file__).resolve().parents[1]
+assets = root / "assets"
+
+
+def load_png(path):
+    data, i, idat = path.read_bytes(), 8, b""
+    while i < len(data):
+        n, kind = struct.unpack(">I4s", data[i:i + 8])
+        if kind == b"IHDR":
+            w, h = struct.unpack(">II", data[i + 8:i + 16])
+        if kind == b"IDAT":
+            idat += data[i + 8:i + 8 + n]
+        i += 12 + n
+    return np.frombuffer(zlib.decompress(idat), np.uint8).reshape(h, 1 + w * 4)[:, 1:].reshape(h, w, 4).astype(np.float32) / 255
+
+
+def save_png(path, image):  # image: float RGBA 0..1
+    h, w, _ = image.shape
+    rows = b"".join(b"\0" + row.tobytes() for row in (np.clip(image, 0, 1) * 255).astype(np.uint8))
+
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+                     + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def load_tier(tier):
+    v, vt, tris = [], [], []
+    for line in open(assets / ("SM_HyperbeltMk%d.obj" % tier)):
+        p = line.split()
+        if p[:1] == ["v"]:
+            v.append([float(x) for x in p[1:]])
+        elif p[:1] == ["vt"]:
+            vt.append([float(x) for x in p[1:]])
+        elif p[:1] == ["f"]:
+            q = [int(x.split("/")[0]) - 1 for x in p[1:]]
+            tris += [(q[0], q[i], q[i + 1]) for i in range(1, len(q) - 1)]
+    return (np.array(v), np.array(vt), tris, load_png(assets / ("T_Hyperbelt_BC_Mk%d.png" % tier)),
+            load_png(assets / ("T_Hyperbelt_MREO_Mk%d.png" % tier)))
+
+
+TIERS = {tier: load_tier(tier) for tier in (1, 2, 3)}
+UPRIGHT = np.array([[0, 0, -1], [0, 1, 0], [1, 0, 0]], float)  # belt running straight up, surface facing -X
+FLAT = np.eye(3)
+
+
+def render(objects, eye, target, fov, w, h, background=None, paint=(1.0, 0.42, 0.08), ss=3):
+    """objects: (tier, rotation, offset, segments). Returns float RGBA; transparent unless a background is given."""
+    W, H = w * ss, h * ss
+    eye, target = np.array(eye, float), np.array(target, float)
+    f = (target - eye) / np.linalg.norm(target - eye)
+    right = np.cross(f, [0, 0, 1]) if abs(f[2]) < 0.99 else np.array([0.0, -1.0, 0.0])
+    right /= np.linalg.norm(right)
+    camera = np.stack([right, np.cross(right, f), f]).T
+    colour, alpha, depth = np.zeros((H, W, 3), np.float32), np.zeros((H, W), np.float32), np.full((H, W), np.inf, np.float32)
+    focal = (H / 2) / np.tan(np.radians(fov) / 2)
+    light = np.array([0.35, -0.45, 0.82]) / np.linalg.norm([0.35, -0.45, 0.82])
+    for tier, rotation, offset, segments in objects:
+        verts, uv, tris, base, masks = TIERS[tier]
+        for segment in range(segments):
+            P = (verts + [200 * segment, 0, 0]) @ rotation.T + offset
+            C = (P - eye) @ camera
+            sx, sy = W / 2 + C[:, 0] / C[:, 2] * focal, H / 2 - C[:, 1] / C[:, 2] * focal
+            for a, b, c in tris:
+                if min(C[a, 2], C[b, 2], C[c, 2]) < 1:
+                    continue
+                n = np.cross(P[b] - P[a], P[c] - P[a])
+                n /= np.linalg.norm(n)
+                if np.dot(n, P[a] - eye) > 0:
+                    continue  # facing away
+                x0, x1 = int(max(0, min(sx[[a, b, c]]))), int(min(W - 1, max(sx[[a, b, c]]) + 1))
+                y0, y1 = int(max(0, min(sy[[a, b, c]]))), int(min(H - 1, max(sy[[a, b, c]]) + 1))
+                den = (sy[b] - sy[c]) * (sx[a] - sx[c]) + (sx[c] - sx[b]) * (sy[a] - sy[c])
+                if x0 >= x1 or y0 >= y1 or abs(den) < 1e-9:
+                    continue
+                gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + .5, np.arange(y0, y1 + 1) + .5)
+                wa = ((sy[b] - sy[c]) * (gx - sx[c]) + (sx[c] - sx[b]) * (gy - sy[c])) / den
+                wb = ((sy[c] - sy[a]) * (gx - sx[c]) + (sx[a] - sx[c]) * (gy - sy[c])) / den
+                wc = 1 - wa - wb
+                z = 1 / np.maximum(wa / C[a, 2] + wb / C[b, 2] + wc / C[c, 2], 1e-9)
+                hit = (wa >= 0) & (wb >= 0) & (wc >= 0) & (z < depth[y0:y1 + 1, x0:x1 + 1])
+                if not hit.any():
+                    continue
+                u = (wa * uv[a, 0] / C[a, 2] + wb * uv[b, 0] / C[b, 2] + wc * uv[c, 0] / C[c, 2]) * z
+                v = 1 - (wa * uv[a, 1] / C[a, 2] + wb * uv[b, 1] / C[b, 2] + wc * uv[c, 1] / C[c, 2]) * z
+                tx, ty = np.clip((u * 512).astype(int), 0, 511), (v * 512).astype(int) % 512
+                texel, mask = base[ty, tx], masks[ty, tx]
+                albedo = texel[..., :3] ** 2.2
+                albedo = np.where(texel[..., 3:4] < 0.5, albedo * np.array(paint), albedo)
+                facing = max(np.dot(n, light), 0)
+                shine = mask[..., 0:1] * (1 - mask[..., 1:2]) * 0.12 * facing ** 6
+                shaded = albedo * (0.30 + 0.75 * facing) + shine + albedo * mask[..., 2:3] * 1.6
+                colour[y0:y1 + 1, x0:x1 + 1][hit] = shaded[hit]
+                alpha[y0:y1 + 1, x0:x1 + 1][hit] = 1
+                depth[y0:y1 + 1, x0:x1 + 1][hit] = z[hit]
+    colour = np.clip(colour, 0, 1) ** (1 / 2.2)
+    if background is not None:
+        colour = np.where(alpha[..., None] > 0, colour, np.array(background, np.float32))
+        alpha[:] = 1
+    image = np.dstack([colour * alpha[..., None], alpha]).reshape(h, ss, w, ss, 4).mean((1, 3))
+    image[..., :3] /= np.maximum(image[..., 3:4], 1e-6)  # undo the premultiply used for clean edges
+    return image
+
+
+icons = assets / "icons"
+for tier in TIERS:
+    save_png(icons / ("Icon_HyperbeltMk%d.png" % tier),
+             render([(tier, FLAT, (0, 0, 0), 2)], (-150, -250, 215), (175, 0, -5), 40, 256, 256))
+    save_png(icons / ("Icon_HyperliftMk%d.png" % tier),
+             render([(tier, UPRIGHT, (0, 0, 0), 2)], (-420, -330, 260), (0, 0, 200), 40, 256, 256))
+save_png(root / "Hyperbelt" / "Resources" / "Icon128.png",
+         render([(tier, FLAT, (0, (tier - 2) * 205, 0), 2) for tier in TIERS], (-60, -330, 620), (215, 0, 0), 40, 128, 128,
+                background=(0.045, 0.05, 0.06), ss=4))
+if "--previews" in sys.argv:
+    dark = (0.16, 0.17, 0.19)
+    for tier in TIERS:
+        save_png(root / "preview" / ("hyperbelt-mk%d.png" % tier),
+                 render([(tier, FLAT, (0, 0, 0), 4)], (-260, -330, 230), (330, 0, -10), 38, 1400, 800, dark, ss=2))
+    save_png(root / "preview" / "hyperbelt-tiers.png",
+             render([(tier, FLAT, (0, (tier - 2) * 230, 0), 3) for tier in TIERS], (-280, -520, 330), (300, 0, 0), 42, 1400, 800, dark, ss=2))
+print("Hyperbelt icons written to", icons)

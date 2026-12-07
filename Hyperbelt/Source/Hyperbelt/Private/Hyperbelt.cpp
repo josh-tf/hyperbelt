@@ -172,9 +172,8 @@ void UHyperbeltDescriptor::Setup(UClass *Buildable, const UObject *Vanilla, cons
     mDescription = Description;
     if (!Vanilla)
         return;
-    // Sit next to the vanilla Mk.6 in the build menu, with its icons until the mod has its own.
-    for (const TCHAR *Property : {TEXT("mSmallIcon"), TEXT("mPersistentBigIcon"), TEXT("mCategory"), TEXT("mSubCategories"),
-                                  TEXT("mMenuPriority")})
+    // Sit next to the vanilla Mk.6 in the build menu. Icons come from the Blueprint (scripts/make-assets.py).
+    for (const TCHAR *Property : {TEXT("mCategory"), TEXT("mSubCategories"), TEXT("mMenuPriority")})
         CopyProperty(UFGItemDescriptor::StaticClass(), Property, Vanilla, this);
     mMenuPriority += Tier;
 }
