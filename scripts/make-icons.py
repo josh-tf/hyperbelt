@@ -129,7 +129,7 @@ save_png(icons / "Icon_HyperbeltResearch.png", render(THREE, (100 - 700, -700, 5
 
 
 def flat_icon(size=128, ss=4):
-    """The mod icon: a gauge with its needle in the top zone, sitting on a belt. Flat white on a dark rounded tile."""
+    """The mod icon: a gauge with its needle in the top zone, sitting on a belt. Flat white on transparent."""
     g = (np.arange(size * ss) + .5) / (size * ss)
     X, Y = np.meshgrid(g, g)
 
@@ -162,10 +162,7 @@ def flat_icon(size=128, ss=4):
                  + [arc(.25, .31, a - 2.2, a + 2.2, 4) for a in (180, 147, 114, 81)]            # ticks
                  + [[(.08, .68), (.92, .68), (.92, .90), (.08, .90)]])                          # belt
     white &= ~mask([chevron(x) for x in (.16, .36, .56, .76)])
-    r = .14
-    dx, dy = np.maximum(np.abs(X - .5) - (.5 - r), 0), np.maximum(np.abs(Y - .5) - (.5 - r), 0)
-    tile = dx * dx + dy * dy <= r * r
-    rgba = np.dstack([np.where(white[..., None], 1.0, np.array([.07, .08, .10])), tile.astype(float)])
+    rgba = np.dstack([np.ones(white.shape + (3,)), white.astype(float)])
     return rgba.reshape(size, ss, size, ss, 4).mean((1, 3))
 
 

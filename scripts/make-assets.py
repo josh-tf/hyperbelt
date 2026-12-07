@@ -168,7 +168,7 @@ brush.set_editor_property("image_size", size)
 tree_defaults.set_editor_property("mResearchTreeIcon", brush)
 for name, text in (("mDisplayName", "Hyperbelt"), ("mPreUnlockDisplayName", "Hyperbelt"),
                    ("mPreUnlockDescription", "Conveyor belts and lifts far faster than Mk.6."),
-                   ("mPostUnlockDescription", "Conveyor belts and lifts far faster than Mk.6. Speeds are set under Mods > Hyperbelt.")):
+                   ("mPostUnlockDescription", "Conveyor belts and lifts far faster than Mk.6. Speeds are set per save under Session Settings in the pause menu.")):
     tree_defaults.set_editor_property(name, text)
 unreal.BlueprintEditorLibrary.compile_blueprint(tree)
 if not unreal.EditorAssetLibrary.save_loaded_asset(tree):

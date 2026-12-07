@@ -10,20 +10,21 @@
 #include "Hyperbelt.h"
 
 #include "Buildables/FGBuildableConveyorBase.h"
-#include "Configuration/ConfigManager.h"
-#include "Configuration/Properties/ConfigPropertyFloat.h"
-#include "Configuration/Properties/ConfigPropertySection.h"
-#include "Configuration/Properties/WidgetExtension/CP_Float.h"
-#include "Configuration/Properties/WidgetExtension/CP_Section.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "FGConveyorChainActor.h"
 #include "FGFactoryTickSettings.h"
 #include "FGResearchTree.h"
+#include "GameFramework/GameModeBase.h"
+#include "Kismet/GameplayStatics.h"
 #include "Modules/ModuleManager.h"
 #include "Patching/NativeHookManager.h"
+#include "SessionSettings/SessionSetting.h"
+#include "SessionSettings/SessionSettingsManager.h"
+#include "Settings/FGUserSetting.h"
+#include "Settings/FGUserSettingApplyType.h"
 #include "TimerManager.h"
-#include "UObject/ConstructorHelpers.h"
 #include <atomic>
 
 DEFINE_LOG_CATEGORY_STATIC(LogHyperbelt, Log, All);
@@ -32,7 +33,8 @@ IMPLEMENT_MODULE(FDefaultGameModuleImpl, Hyperbelt)
 namespace
 {
 constexpr int32 Tiers = 3;
-const TCHAR *const SpeedKeys[Tiers] = {TEXT("SpeedMk1"), TEXT("SpeedMk2"), TEXT("SpeedMk3")};
+// Session setting ids: the values are stored in each save.
+const TCHAR *const SpeedKeys[Tiers] = {TEXT("Hyperbelt.SpeedMk1"), TEXT("Hyperbelt.SpeedMk2"), TEXT("Hyperbelt.SpeedMk3")};
 // Mk.1 is "vanilla plus": twice a vanilla Mk.6, slow enough to need no extra factory ticks above 45 fps.
 constexpr float DefaultSpeeds[Tiers] = {2400.f, 10000.f, 30000.f};
 constexpr float MinSpeed = 1200.f, MaxSpeed = 120000.f;
@@ -41,25 +43,26 @@ constexpr float VanillaMaxSpeed = 2400.f;
 // Furthest an item may move per chain sub-step, cm. Loss was measured somewhere between 69 and 137.
 constexpr float MaxStepDistance = 100.f;
 
-FConfigId ConfigId()
+// A tier's speed from the game mode's options, where SML keeps the save's session settings
+// ("?SessionSettings=Id=Value,Id=Value"). Missing (older saves, main menu) means the default.
+float SpeedFromOptions(const FString &Options, int32 Tier)
 {
-    return FConfigId{TEXT("Hyperbelt"), FString()};
-}
-
-template <typename PropertyType> PropertyType *Setting(const UGameInstance *Instance, const TCHAR *Key)
-{
-    auto *Manager = Instance ? Instance->GetSubsystem<UConfigManager>() : nullptr;
-    auto *Section = Manager ? Manager->GetConfigurationRootSection(ConfigId()) : nullptr;
-    auto *Found = Section ? Section->SectionProperties.Find(Key) : nullptr;
-    return Found ? Cast<PropertyType>(*Found) : nullptr;
-}
-
-// SML only implements the settings widgets on its Blueprint property classes (same as Teleport Logistics).
-template <typename PropertyType> UClass *WidgetClass(const TCHAR *Name)
-{
-    static ConstructorHelpers::FClassFinder<PropertyType> Found(
-        *(FString(TEXT("/SML/Interface/UI/Menu/Mods/ConfigProperties/")) + Name));
-    return Found.Succeeded() ? Found.Class.Get() : PropertyType::StaticClass();
+    const FString Prefix = FString(SpeedKeys[Tier]) + TEXT("=");
+    TArray<FString> Entries;
+    UGameplayStatics::ParseOption(Options, USessionSettingsManager::SessionSettingsOption).ParseIntoArray(Entries, TEXT(","));
+    for (const FString &Entry : Entries)
+        if (Entry.StartsWith(Prefix))
+        {
+            const FVariant Value = USessionSettingsManager::StringToVariant(Entry.RightChop(Prefix.Len()));
+            switch (Value.GetType())
+            {
+            case EVariantTypes::Float: return Value.GetValue<float>();
+            case EVariantTypes::Double: return float(Value.GetValue<double>());
+            case EVariantTypes::Int32: return float(Value.GetValue<int32>());
+            default: UE_LOG(LogHyperbelt, Warning, TEXT("%s has an unexpected value type; using the default"), SpeedKeys[Tier]);
+            }
+        }
+    return DefaultSpeeds[Tier];
 }
 
 void CopyProperty(UClass *Owner, const TCHAR *Name, const UObject *From, UObject *To)
@@ -130,47 +133,6 @@ void SubStepChainTick(TCallScope<void (*)(AFGConveyorChainActor *, float)> &Scop
 }
 } // namespace
 
-UHyperbeltConfig::UHyperbeltConfig()
-{
-    ConfigId = ::ConfigId();
-    DisplayName = NSLOCTEXT("Hyperbelt", "ConfigName", "Hyperbelt");
-    Description = NSLOCTEXT("Hyperbelt", "ConfigDescription",
-                            "PERFORMANCE: while a Hyperbelt faster than about 3,600 items per minute is built, the game "
-                            "simulates your whole factory more often, which lowers frame rate, more so in large "
-                            "factories. 30,000 items per minute simulates the factory 550 times a second; 120,000 needs "
-                            "2,200. If your frame rate drops, lower the speed of the tiers you have built.\n\nChanges "
-                            "apply the next time a save is loaded. In multiplayer the host's settings count.");
-    const auto Make = [this](const TCHAR *Name, UClass *Native, UClass *Concrete) {
-        return CreateDefaultSubobject(Name, Native, Concrete, true, false);
-    };
-    auto *Section = Cast<UConfigPropertySection>(Make(TEXT("RootSection"), UConfigPropertySection::StaticClass(),
-                                                      WidgetClass<UConfigPropertySection>(TEXT("BP_ConfigPropertySection"))));
-    if (auto *Layout = Cast<UCP_Section>(Section))
-        Layout->WidgetType = ECP_SectionWidgetType::CPS_Vertical;
-    UClass *const FloatClass = WidgetClass<UConfigPropertyFloat>(TEXT("BP_ConfigPropertyFloat"));
-    const auto Slider = [&](const TCHAR *Key, float Min, float Max, float Default, const FText &Name, const FText &Tip) {
-        auto *Property = Cast<UConfigPropertyFloat>(Make(Key, UConfigPropertyFloat::StaticClass(), FloatClass));
-        Property->DisplayName = Name;
-        Property->Tooltip = Tip;
-        if (auto *Widget = Cast<UCP_Float>(Property))
-        {
-            Widget->WidgetType = ECP_FloatWidgetType::CPF_Slider;
-            Widget->MinValue = Min;
-            Widget->MaxValue = Max;
-        }
-        Property->DefaultValue = Property->Value = Default;
-        Section->SectionProperties.Add(Key, Property);
-    };
-    for (int32 Tier = 0; Tier < Tiers; ++Tier)
-        Slider(SpeedKeys[Tier], MinSpeed, MaxSpeed, DefaultSpeeds[Tier],
-               FText::Format(NSLOCTEXT("Hyperbelt", "SpeedName", "Mk.{0} belt and lift speed (items per minute)"), Tier + 1),
-               NSLOCTEXT("Hyperbelt", "SpeedTip",
-                         "How many items this tier carries per minute, rounded to the nearest 100. Performance: free up to "
-                         "about 3,600. Above that, once you build this tier, the whole factory simulates more often, "
-                         "which costs frame rate. Tested at 30,000; 120,000 is experimental."));
-    RootSection = Section;
-}
-
 void UHyperbeltDescriptor::Setup(UClass *Buildable, const UObject *Vanilla, const FText &Name, const FText &Description,
                                  int32 Tier)
 {
@@ -211,26 +173,54 @@ void UHyperbeltSchematic::Setup(const FText &Name, const FText &Description, con
 UHyperbeltGameInstanceModule::UHyperbeltGameInstanceModule()
 {
     bRootModule = true;
-    ModConfigurations.Add(UHyperbeltConfig::StaticClass());
 }
 
 void UHyperbeltGameInstanceModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
 {
+    if (Phase == ELifecyclePhase::INITIALIZATION)
+        // One slider per tier under pause menu > Session Settings (and on the new game screen); SML stores them in the save.
+        // Registered by Super below.
+        for (int32 Tier = 0; Tier < Tiers; ++Tier)
+        {
+            auto *Setting = NewObject<USMLSessionSetting>(this, *FString::Printf(TEXT("SpeedMk%d"), Tier + 1));
+            Setting->StrId = SpeedKeys[Tier];
+            Setting->DisplayName = FText::Format(NSLOCTEXT("Hyperbelt", "SpeedName", "Mk.{0} belt and lift speed (items per minute)"), Tier + 1);
+            Setting->ToolTip = NSLOCTEXT("Hyperbelt", "SpeedTip",
+                                         "How many items this tier carries per minute in this save, rounded to the nearest 100. Applies "
+                                         "the next time this save is loaded (save, then load it from the pause menu).\n\nPerformance: free "
+                                         "up to about 3,600. Above that, once you build this tier, the whole factory simulates more often, "
+                                         "which costs frame rate. Tested at 30,000; 120,000 is experimental.");
+            Setting->WidgetsToCreate = {FSettingsWidgetLocationDescriptor(UHyperbeltSettingsCategory::StaticClass(),
+                                                                          UHyperbeltSettingsCategory::StaticClass(), nullptr, float(Tier))};
+            Setting->ApplyType = UFGUserSettingApplyType::StaticClass();
+            auto *Slider = NewObject<UFGUserSetting_Slider>(Setting);
+            Slider->MinValue = Slider->MinDisplayValue = MinSpeed;
+            Slider->MaxValue = Slider->MaxDisplayValue = MaxSpeed;
+            Slider->MaxFractionalDigits = 0;
+            Slider->DefaultSliderValue = DefaultSpeeds[Tier];
+            Setting->ValueSelector = Slider;
+            SessionSettings.Add(Setting);
+        }
     Super::DispatchLifecycleEvent(Phase);
     if (Phase != ELifecyclePhase::INITIALIZATION)
         return;
-    Apply();
-    // Again before every world, so a changed setting takes effect on the next save load and
-    // every belt spawned in that world copies the new speed.
-    FWorldDelegates::OnPreWorldInitialization.AddWeakLambda(this, [this](UWorld *, const UWorld::InitializationValues) { Apply(); });
+    Apply(DefaultSpeeds, nullptr);
+    // Every time a world's game mode starts (the server's, so the host's values count in multiplayer): read this
+    // save's speeds before its belts start moving.
+    FGameModeEvents::GameModeInitializedEvent.AddWeakLambda(this, [this](AGameModeBase *GameMode) {
+        float PerMinute[Tiers];
+        for (int32 Tier = 0; Tier < Tiers; ++Tier)
+            PerMinute[Tier] = SpeedFromOptions(GameMode->OptionsString, Tier);
+        Apply(PerMinute, GameMode->GetWorld());
+    });
 #if !WITH_EDITOR
     SUBSCRIBE_METHOD(AFGConveyorChainActor::Factory_Tick, &SubStepChainTick);
 #endif
 }
 
-void UHyperbeltGameInstanceModule::Apply()
+void UHyperbeltGameInstanceModule::Apply(const float (&Wanted)[Tiers], UWorld *World)
 {
-    const UGameInstance *Instance = GetGameInstance();
+    TMap<UClass *, float> Speeds; // each Hyperbelt class's new speed, for belts that already exist
     const FFloatProperty *SpeedProperty = FindFProperty<FFloatProperty>(AFGBuildableConveyorBase::StaticClass(), TEXT("mSpeed"));
     const auto Items = [](std::initializer_list<TPair<const TCHAR *, int32>> List) {
         TArray<FItemAmount> Result;
@@ -264,9 +254,7 @@ void UHyperbeltGameInstanceModule::Apply()
     };
     for (int32 Tier = 0; Tier < Tiers; ++Tier)
     {
-        const auto *Slider = Setting<UConfigPropertyFloat>(Instance, SpeedKeys[Tier]);
-        const float PerMinute =
-            FMath::Clamp(FMath::RoundToFloat((Slider ? Slider->Value : DefaultSpeeds[Tier]) / 100.f) * 100.f, MinSpeed, MaxSpeed);
+        const float PerMinute = FMath::Clamp(FMath::RoundToFloat(Wanted[Tier] / 100.f) * 100.f, MinSpeed, MaxSpeed);
         // One item per ITEM_SPACING (120 cm), so items/min * 120 / 60 = cm/s.
         const float Speed = PerMinute * AFGBuildableConveyorBase::ITEM_SPACING / 60.f;
         UE_LOG(LogHyperbelt, Display, TEXT("Mk.%d: %.0f items/min (%.0f cm/s)"), Tier + 1, PerMinute, Speed);
@@ -306,10 +294,11 @@ void UHyperbeltGameInstanceModule::Apply()
             const FText Name = FText::Format(Part.Name, Tier + 1);
             const FText Description =
                 FText::Format(NSLOCTEXT("Hyperbelt", "Info", "Transports up to {0} resources per minute. {1}\n"
-                                                             "Speed is set under Mods > Hyperbelt."),
+                                                             "Speed is set per save under Session Settings in the pause menu."),
                               FText::AsNumber(FMath::RoundToInt(PerMinute)), Part.Use);
             UObject *Defaults = Buildable->GetDefaultObject();
             SpeedProperty->SetPropertyValue_InContainer(Defaults, Speed);
+            Speeds.Add(Buildable, Speed);
             SetText(Defaults, TEXT("mDisplayName"), Name);
             SetText(Defaults, TEXT("mDescription"), Description);
             Descriptor->GetDefaultObject<UHyperbeltDescriptor>()->Setup(Buildable, Vanilla ? Vanilla->GetDefaultObject() : nullptr,
@@ -318,6 +307,11 @@ void UHyperbeltGameInstanceModule::Apply()
             Unlock->Add(Recipe);
         }
     }
+    // Belts a save spawned before this ran took the old speed from the class.
+    if (World && SpeedProperty)
+        for (TActorIterator<AFGBuildableConveyorBase> It(World); It; ++It)
+            if (const float *Speed = Speeds.Find(It->GetClass()))
+                SpeedProperty->SetPropertyValue_InContainer(*It, *Speed);
     // Back to the game's own tick rate until a fast Hyperbelt is seen running in the new world.
     FastestSeen = 0.f;
     SetFactoryTick(0.f);

@@ -1,21 +1,21 @@
 #pragma once
 #include "CoreMinimal.h"
-#include "Configuration/ModConfiguration.h"
 #include "FGRecipe.h"
 #include "FGSchematic.h"
 #include "Module/GameInstanceModule.h"
 #include "Module/GameWorldModule.h"
 #include "Resources/FGBuildingDescriptor.h"
+#include "Settings/FGUserSettingCategory.h"
 #include "Unlocks/FGUnlockRecipe.h"
 #include "Hyperbelt.generated.h"
 
-/** Settings under Mods > Hyperbelt. In multiplayer the host's values are the ones that count. */
+/** Heading of the per-save speed settings (pause menu > Session Settings). */
 UCLASS()
-class HYPERBELT_API UHyperbeltConfig : public UModConfiguration
+class HYPERBELT_API UHyperbeltSettingsCategory : public UFGUserSettingCategory
 {
     GENERATED_BODY()
   public:
-    UHyperbeltConfig();
+    UHyperbeltSettingsCategory() { mDisplayName = NSLOCTEXT("Hyperbelt", "SettingsCategory", "Hyperbelt"); }
 };
 
 /** Build menu entry; one Blueprint child per tier and part (scripts/make-assets.py). Filled in at startup. */
@@ -65,8 +65,8 @@ class HYPERBELT_API UHyperbeltGameInstanceModule : public UGameInstanceModule
     virtual void DispatchLifecycleEvent(ELifecyclePhase Phase) override;
 
   private:
-    /** Reads the settings and applies each tier's speed and names. */
-    void Apply();
+    /** Applies each tier's speed (items/min) and names to the classes and to any belt already spawned in World. */
+    void Apply(const float (&PerMinute)[3], UWorld *World);
 };
 UCLASS()
 class HYPERBELT_API UHyperbeltWorldModule : public UGameWorldModule
