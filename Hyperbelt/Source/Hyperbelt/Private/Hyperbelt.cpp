@@ -10,6 +10,10 @@
 #include "Hyperbelt.h"
 
 #include "Buildables/FGBuildableConveyorBase.h"
+#include "Buildables/FGBuildableConveyorLift.h"
+#include "Engine/StaticMesh.h"
+#include "InstanceData.h"
+#include "Materials/MaterialInterface.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -63,6 +67,35 @@ float SpeedFromOptions(const FString &Options, int32 Tier)
             }
         }
     return DefaultSpeeds[Tier];
+}
+
+// Per Hyperlift class: vanilla lift material -> that tier's recoloured copy (scripts/make-assets.py).
+TMap<const UClass *, TMap<const UMaterialInterface *, UMaterialInterface *>> LiftMaterials;
+
+void LoadLiftMaterials()
+{
+    const TPair<const TCHAR *, const TCHAR *> Kinds[] = {
+        {TEXT("Mid"), TEXT("/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk6/Material/MI_ConveyorLiftMid_Mk6.MI_ConveyorLiftMid_Mk6")},
+        {TEXT("End"), TEXT("/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk1/Material/MI_ConveyorLift.MI_ConveyorLift")},
+    };
+    for (int32 Tier = 1; Tier <= Tiers; ++Tier)
+    {
+        const UClass *Lift = LoadClass<AFGBuildableConveyorLift>(
+            nullptr, *FString::Printf(TEXT("/Hyperbelt/Build_HyperliftMk%d.Build_HyperliftMk%d_C"), Tier, Tier));
+        for (const auto &[Kind, VanillaPath] : Kinds)
+        {
+            auto *Vanilla = LoadObject<UMaterialInterface>(nullptr, VanillaPath);
+            auto *Ours = LoadObject<UMaterialInterface>(
+                nullptr, *FString::Printf(TEXT("/Hyperbelt/MI_Hyperlift%sMk%d.MI_Hyperlift%sMk%d"), Kind, Tier, Kind, Tier));
+            if (!Lift || !Vanilla || !Ours)
+            {
+                UE_LOG(LogHyperbelt, Warning, TEXT("Hyperlift Mk.%d keeps the vanilla %s material"), Tier, Kind);
+                continue;
+            }
+            Ours->AddToRoot();
+            LiftMaterials.FindOrAdd(Lift).Add(Vanilla, Ours);
+        }
+    }
 }
 
 void CopyProperty(UClass *Owner, const TCHAR *Name, const UObject *From, UObject *To)
@@ -222,6 +255,35 @@ void UHyperbeltGameInstanceModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
         Apply(PerMinute, GameMode->GetWorld());
     });
 #if !WITH_EDITOR
+    // Lifts draw as lightweight instances built from this list: give each tier's lifts that tier's glow colour.
+    LoadLiftMaterials();
+    SUBSCRIBE_METHOD_VIRTUAL(AFGBuildableConveyorLift::GetActorLightweightInstanceData_Implementation,
+                             GetMutableDefault<AFGBuildableConveyorLift>(), [](auto &Scope, const AFGBuildableConveyorLift *Lift) {
+                                 const auto *Swaps = LiftMaterials.Find(Lift->GetClass());
+                                 if (!Swaps)
+                                     return;
+                                 TArray<FInstanceData> Instances = Scope(Lift);
+                                 for (FInstanceData &Instance : Instances)
+                                 {
+                                     if (!Instance.StaticMesh)
+                                         continue;
+                                     const TArray<FStaticMaterial> &Slots = Instance.StaticMesh->GetStaticMaterials();
+                                     for (int32 Slot = 0; Slot < Slots.Num(); ++Slot)
+                                     {
+                                         const UMaterialInterface *Current =
+                                             Instance.OverridenMaterials.IsValidIndex(Slot) && Instance.OverridenMaterials[Slot]
+                                                 ? Instance.OverridenMaterials[Slot].Get()
+                                                 : Slots[Slot].MaterialInterface.Get();
+                                         if (UMaterialInterface *const *Ours = Swaps->Find(Current))
+                                         {
+                                             if (Instance.OverridenMaterials.Num() <= Slot)
+                                                 Instance.OverridenMaterials.SetNum(Slot + 1);
+                                             Instance.OverridenMaterials[Slot] = *Ours;
+                                         }
+                                     }
+                                 }
+                                 Scope.Override(Instances);
+                             });
     SUBSCRIBE_METHOD(AFGConveyorChainActor::Factory_Tick, &SubStepChainTick);
     SUBSCRIBE_METHOD(AFGConveyorChainActor::Factory_EnqueueItem,
                      [](auto &Scope, AFGConveyorChainActor *Chain, const FInventoryItem &, float InitialOffset, float TimeDebt) {

@@ -128,6 +128,21 @@ for tier in TIERS:
         if unreal.get_default_object(descriptor.generated_class()).get_editor_property("mSmallIcon") != icon:
             raise RuntimeError(descriptor.get_name() + " did not keep its icon")
 
+# Lifts keep the vanilla Mk.6 meshes; each tier swaps in recoloured copies of its materials at runtime
+# (Hyperbelt.cpp, LoadLiftMaterials). Glow colours match the belts: Mk.1 cyan, Mk.2 amber, Mk.3 magenta.
+LIFT_GLOW = {1: (0.1, 1.4, 2.0), 2: (2.0, 0.8, 0.05), 3: (2.0, 0.1, 1.6)}
+for tier in TIERS:
+    for kind, vanilla, scale in (("Mid", base + "ConveyorLiftMk6/Material/MI_ConveyorLiftMid_Mk6", 1.0 + 0.5 * tier),
+                                 ("End", base + "ConveyorLiftMk1/Material/MI_ConveyorLift", 0.6 + 0.2 * tier)):
+        material = tools.create_asset("MI_Hyperlift%sMk%d" % (kind, tier), "/Hyperbelt", unreal.MaterialInstanceConstant,
+                                      unreal.MaterialInstanceConstantFactoryNew())
+        L.set_material_instance_parent(material, unreal.EditorAssetLibrary.load_asset(vanilla))
+        r, g, b = (c * scale for c in LIFT_GLOW[tier])
+        L.set_material_instance_vector_parameter_value(material, "Emissive Color", unreal.LinearColor(r, g, b, 1.0))
+        L.update_material_instance(material)
+        if not unreal.EditorAssetLibrary.save_loaded_asset(material):
+            raise RuntimeError("Could not save " + material.get_name())
+
 # The MAM research tree: three nodes in a column, Mk.1 at the top, each leading to the next.
 # The node data is a Blueprint struct, so it is filled in from text with the game's own field names.
 X, Y = "X_2_3FF107F84D30EB52DD50898C7D2CAD67", "Y_4_F18C5B824136D7759146338CAA496F0A"
