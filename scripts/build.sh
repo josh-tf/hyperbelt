@@ -15,6 +15,7 @@ cp -a "$root/$plugin" "$dest"
 bash "$engine/Engine/Build/BatchFiles/Linux/Build.sh" FactoryEditor Linux Development "-Project=$project" -WaitMutex -MaxParallelActions=8
 if [[ -f "$root/$plugin/$plugin.uplugin" ]] && grep -q '"CanContainContent": true' "$root/$plugin/$plugin.uplugin"; then
     # Generated content: start empty every build so nothing stale is cooked.
+    python3 "$root/scripts/make-model.py"
     rm -rf "$dest/Content"
     mkdir -p "$dest/Content"
     "$engine/Engine/Binaries/Linux/UnrealEditor-Cmd" "$project" -run=pythonscript "-script=$root/scripts/make-assets.py" \

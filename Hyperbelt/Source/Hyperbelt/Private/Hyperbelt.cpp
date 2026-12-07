@@ -11,7 +11,6 @@
 
 #include "Buildables/FGBuildableConveyorBase.h"
 #include "Configuration/ConfigManager.h"
-#include "Configuration/Properties/ConfigPropertyBool.h"
 #include "Configuration/Properties/ConfigPropertyFloat.h"
 #include "Configuration/Properties/ConfigPropertySection.h"
 #include "Configuration/Properties/WidgetExtension/CP_Float.h"
@@ -32,12 +31,8 @@ IMPLEMENT_MODULE(FDefaultGameModuleImpl, Hyperbelt)
 namespace
 {
 const TCHAR *SpeedKey = TEXT("ItemsPerMinute");
-const TCHAR *FastTickKey = TEXT("FastFactoryTick");
-const TCHAR *TickLimitKey = TEXT("FactoryTickLimit");
 // Default is "vanilla plus": twice a Mk.6, slow enough to need no extra factory ticks above 45 fps.
 constexpr float DefaultSpeed = 2400.f, MinSpeed = 1200.f, MaxSpeed = 120000.f;
-// The limit defaults to its maximum so the speed slider works alone; players lower it to protect frame rate.
-constexpr float DefaultTickLimit = 2400.f, MinTickLimit = 100.f, MaxTickLimit = 2400.f;
 // Fastest vanilla belt (Mk.6), cm/s. Chains at or below this are left exactly as the game runs them.
 constexpr float VanillaMaxSpeed = 2400.f;
 // Furthest an item may move per chain sub-step, cm. Loss was measured somewhere between 69 and 137.
@@ -101,7 +96,7 @@ UHyperbeltConfig::UHyperbeltConfig()
                             "PERFORMANCE: the default speed costs nothing. Raising it makes the game simulate your whole "
                             "factory more often, which lowers frame rate, more so in large factories. 30,000 items per "
                             "minute simulates the factory 550 times a second; 120,000 needs 2,200. If your frame rate "
-                            "drops, lower the speed or the factory tick limit.\n\nChanges apply the next time a save is "
+                            "drops, lower the speed.\n\nChanges apply the next time a save is "
                             "loaded. In multiplayer the host's settings count.");
     const auto Make = [this](const TCHAR *Name, UClass *Native, UClass *Concrete) {
         return CreateDefaultSubobject(Name, Native, Concrete, true, false);
@@ -129,21 +124,6 @@ UHyperbeltConfig::UHyperbeltConfig()
                      "How many items a Hyperbelt or Hyperlift carries per minute, rounded to the nearest 100. "
                      "Performance: the default costs nothing. Above about 3,600 the whole factory simulates more often, "
                      "which costs frame rate. Tested at 30,000; 120,000 is experimental."));
-    Slider(TickLimitKey, MinTickLimit, MaxTickLimit, DefaultTickLimit,
-           NSLOCTEXT("Hyperbelt", "TickLimitName", "Factory tick limit (ticks per second)"),
-           NSLOCTEXT("Hyperbelt", "TickLimitTip",
-                     "A belt needs one factory tick per item: 30,000 items per minute needs 500 ticks per second. "
-                     "Performance: lower this if your frame rate suffers. Belts then carry at most 60 times this value "
-                     "per minute and never lose items."));
-    auto *FastTick = Cast<UConfigPropertyBool>(Make(FastTickKey, UConfigPropertyBool::StaticClass(),
-                                                    WidgetClass<UConfigPropertyBool>(TEXT("BP_ConfigPropertyBool"))));
-    FastTick->DisplayName = NSLOCTEXT("Hyperbelt", "FastTickName", "Faster factory tick");
-    FastTick->Tooltip = NSLOCTEXT("Hyperbelt", "FastTickTip",
-                                  "Lets the game simulate the factory several times per frame so belts reach their full "
-                                  "speed. Performance: turn this off to remove all extra cost. Nothing is lost, but each "
-                                  "belt then carries about one item per frame.");
-    FastTick->DefaultValue = FastTick->Value = true;
-    Section->SectionProperties.Add(FastTickKey, FastTick);
     RootSection = Section;
 }
 
@@ -214,12 +194,8 @@ void UHyperbeltGameInstanceModule::Apply()
 {
     const UGameInstance *Instance = GetGameInstance();
     const auto *SpeedSetting = Setting<UConfigPropertyFloat>(Instance, SpeedKey);
-    const auto *LimitSetting = Setting<UConfigPropertyFloat>(Instance, TickLimitKey);
-    const auto *FastSetting = Setting<UConfigPropertyBool>(Instance, FastTickKey);
     const float PerMinute =
         FMath::Clamp(FMath::RoundToFloat((SpeedSetting ? SpeedSetting->Value : DefaultSpeed) / 100.f) * 100.f, MinSpeed, MaxSpeed);
-    const float TickLimit = FMath::Clamp(LimitSetting ? LimitSetting->Value : DefaultTickLimit, MinTickLimit, MaxTickLimit);
-    const bool bFastTick = FastSetting ? FastSetting->Value : true;
 
     // One item per ITEM_SPACING (120 cm), so items/min * 120 / 60 = cm/s.
     const float Speed = PerMinute * AFGBuildableConveyorBase::ITEM_SPACING / 60.f;
@@ -268,8 +244,8 @@ void UHyperbeltGameInstanceModule::Apply()
     static const float VanillaMaxDelta = Tick->mMaxFactoryDeltaTime;
     static const int32 VanillaMaxSubsteps = Tick->mMaxSubsteps;
     // One tick per item, plus 10% so a slightly long tick does not cost throughput.
-    const float WantedHz = FMath::Min(PerMinute / 60.f * 1.1f, TickLimit);
-    if (bFastTick && 1.f / WantedHz < VanillaMaxDelta)
+    const float WantedHz = PerMinute / 60.f * 1.1f;
+    if (1.f / WantedHz < VanillaMaxDelta)
     {
         Tick->mMaxFactoryDeltaTime = 1.f / WantedHz;
         // Enough sub-steps to hold the rate down to 15 fps; below that the game clamps the delta.
@@ -281,9 +257,8 @@ void UHyperbeltGameInstanceModule::Apply()
         Tick->mMaxSubsteps = VanillaMaxSubsteps;
     }
     UE_LOG(LogHyperbelt, Display,
-           TEXT("Speed %.0f items/min (%.0f cm/s). Factory tick: game default %.5f s x%d, now %.5f s x%d (fast tick %s, limit %.0f Hz)"),
-           PerMinute, Speed, VanillaMaxDelta, VanillaMaxSubsteps, Tick->mMaxFactoryDeltaTime, Tick->mMaxSubsteps,
-           bFastTick ? TEXT("on") : TEXT("off"), TickLimit);
+           TEXT("Speed %.0f items/min (%.0f cm/s). Factory tick: game default %.5f s x%d, now %.5f s x%d"),
+           PerMinute, Speed, VanillaMaxDelta, VanillaMaxSubsteps, Tick->mMaxFactoryDeltaTime, Tick->mMaxSubsteps);
 }
 
 UHyperbeltWorldModule::UHyperbeltWorldModule()
