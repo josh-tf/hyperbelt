@@ -11,16 +11,21 @@
 #include "Misc/Paths.h"
 #include "FGConveyorChainActor.h"
 #include "FGFactoryConnectionComponent.h"
+#include "FGFactoryTickSettings.h"
 #include "Modules/ModuleManager.h"
 #include "Patching/NativeHookManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogBeltSpeedV2, Log, All);
 
-// Tuning knobs, values 7 and 8 in the override file.
+// Tuning knobs, values 7 to 9 in the override file.
 // Furthest an item may move per sub-step, in cm. Loss was seen somewhere between 69 and 137.
 static float GMaxStepDistance = 100.f;
 // 1 = the hook also pulls items onto the belt after every sub-step (the game pulls once per frame).
-static bool GExtraPulls = true;
+// Off by default: in 0.0.5 it made throughput worse and items invisible (offset meaning guessed wrong).
+static bool GExtraPulls = false;
+// The game's own factory-tick sub-stepping (UFGFactoryTickSettings), as a tick rate in Hz. 0 leaves the
+// game's values alone. 600 Hz means every factory tick covers at most 1/600 s, for the whole factory.
+static float GFactoryTickHz = 600.f;
 
 static void ApplyBeltSpeeds()
 {
@@ -39,9 +44,22 @@ static void ApplyBeltSpeeds()
         }
         if (Parts.Num() > 6 && FCString::Atof(*Parts[6]) > 0.f) GMaxStepDistance = FCString::Atof(*Parts[6]);
         if (Parts.Num() > 7) GExtraPulls = FCString::Atoi(*Parts[7]) != 0;
+        if (Parts.Num() > 8) GFactoryTickHz = FCString::Atof(*Parts[8]);
     }
     UE_LOG(LogBeltSpeedV2, Display, TEXT("Override file %s: %s"), *Override, Text.IsEmpty() ? TEXT("not used") : TEXT("read"));
     UE_LOG(LogBeltSpeedV2, Display, TEXT("Step distance %.0f cm, extra pulls %s"), GMaxStepDistance, GExtraPulls ? TEXT("on") : TEXT("off"));
+
+    UFGFactoryTickSettings* Tick = GetMutableDefault<UFGFactoryTickSettings>();
+    static const float VanillaMaxDelta = Tick->mMaxFactoryDeltaTime;
+    static const int32 VanillaMaxSubsteps = Tick->mMaxSubsteps;
+    if (GFactoryTickHz > 0.f)
+    {
+        Tick->mMaxFactoryDeltaTime = 1.f / GFactoryTickHz;
+        // ponytail: 32 sub-steps covers 600 Hz down to about 19 fps; below that the game clamps the delta.
+        Tick->mMaxSubsteps = 32;
+    }
+    UE_LOG(LogBeltSpeedV2, Display, TEXT("Factory tick: game default max delta %.5f s, max substeps %d; now %.5f s, %d"),
+           VanillaMaxDelta, VanillaMaxSubsteps, Tick->mMaxFactoryDeltaTime, Tick->mMaxSubsteps);
 
     const FFloatProperty* Speed = FindFProperty<FFloatProperty>(AFGBuildableConveyorBase::StaticClass(), TEXT("mSpeed"));
     for (int32 i = 0; i < 6; ++i)
