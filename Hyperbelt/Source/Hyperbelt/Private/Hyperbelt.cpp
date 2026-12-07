@@ -19,7 +19,7 @@
 #include "Engine/World.h"
 #include "FGConveyorChainActor.h"
 #include "FGFactoryTickSettings.h"
-#include "FGSchematicManager.h"
+#include "FGResearchTree.h"
 #include "Modules/ModuleManager.h"
 #include "Patching/NativeHookManager.h"
 #include "TimerManager.h"
@@ -183,15 +183,21 @@ UHyperbeltRecipe::UHyperbeltRecipe()
     mManufactoringDuration = 1;
     mProducedIn.Add(TSoftClassPtr<UObject>(
         FSoftObjectPath(TEXT("/Game/FactoryGame/Equipment/BuildGun/BP_BuildGun.BP_BuildGun_C"))));
-    // ponytail: placeholder cost; pick a real one with the milestone before release.
-    mIngredients.Add(FItemAmount(
-        LoadClass<UFGItemDescriptor>(nullptr, TEXT("/Game/FactoryGame/Resource/Parts/IronPlate/Desc_IronPlate.Desc_IronPlate_C")), 1));
 }
 UHyperbeltSchematic::UHyperbeltSchematic()
 {
-    mType = ESchematicType::EST_Custom;
-    mDisplayName = NSLOCTEXT("Hyperbelt", "Schematic", "Hyperbelt");
+    mType = ESchematicType::EST_MAM;
+    mTimeToComplete = 3.f;
     mUnlocks.Add(CreateDefaultSubobject<UHyperbeltUnlock>(TEXT("Recipes")));
+}
+void UHyperbeltSchematic::Setup(const FText &Name, const FText &Description, const TArray<FItemAmount> &Cost, UTexture2D *Icon)
+{
+    mDisplayName = Name;
+    mDescription = Description;
+    mCost = Cost;
+    mSmallSchematicIcon = Icon;
+    mSchematicIcon.SetResourceObject(Icon);
+    mSchematicIcon.ImageSize = FVector2D(256.f, 256.f);
 }
 
 UHyperbeltGameInstanceModule::UHyperbeltGameInstanceModule()
@@ -218,7 +224,25 @@ void UHyperbeltGameInstanceModule::Apply()
 {
     const UGameInstance *Instance = GetGameInstance();
     const FFloatProperty *SpeedProperty = FindFProperty<FFloatProperty>(AFGBuildableConveyorBase::StaticClass(), TEXT("mSpeed"));
-    auto *Unlock = Cast<UHyperbeltUnlock>(UFGSchematic::GetUnlocks(UHyperbeltSchematic::StaticClass())[0]);
+    const auto Items = [](std::initializer_list<TPair<const TCHAR *, int32>> List) {
+        TArray<FItemAmount> Result;
+        for (const auto &Entry : List)
+            Result.Add(FItemAmount(LoadClass<UFGItemDescriptor>(nullptr, *FString::Printf(TEXT("/Game/FactoryGame/Resource/Parts/%s/Desc_%s.Desc_%s_C"),
+                                                                                      Entry.Key, Entry.Key, Entry.Key)),
+                                   Entry.Value));
+        return Result;
+    };
+    // ponytail: first-pass costs, tuned by feel. Research is paid once in the MAM; Build is per piece of belt or lift.
+    const TArray<FItemAmount> Research[Tiers] = {
+        Items({{TEXT("IronPlateReinforced"), 100}, {TEXT("Rotor"), 50}, {TEXT("Cable"), 200}}),
+        Items({{TEXT("Motor"), 50}, {TEXT("AluminumCasing"), 100}, {TEXT("Computer"), 25}}),
+        Items({{TEXT("MotorLightweight"), 25}, {TEXT("ComputerSuper"), 10}, {TEXT("ModularFrameFused"), 50}}),
+    };
+    const TArray<FItemAmount> Build[Tiers] = {
+        Items({{TEXT("SteelPlateReinforced"), 1}}),
+        Items({{TEXT("AluminumPlate"), 1}}),
+        Items({{TEXT("AluminumPlate"), 1}, {TEXT("AluminumCasing"), 1}}),
+    };
     struct FPart
     {
         const TCHAR *Asset, *Vanilla;
@@ -238,6 +262,19 @@ void UHyperbeltGameInstanceModule::Apply()
         // One item per ITEM_SPACING (120 cm), so items/min * 120 / 60 = cm/s.
         const float Speed = PerMinute * AFGBuildableConveyorBase::ITEM_SPACING / 60.f;
         UE_LOG(LogHyperbelt, Display, TEXT("Mk.%d: %.0f items/min (%.0f cm/s)"), Tier + 1, PerMinute, Speed);
+        UClass *Schematic =
+            LoadClass<UHyperbeltSchematic>(nullptr, *FString::Printf(TEXT("/Hyperbelt/Research_HyperbeltMk%d.Research_HyperbeltMk%d_C"), Tier + 1, Tier + 1));
+        auto *Unlock = Schematic ? Cast<UHyperbeltUnlock>(UFGSchematic::GetUnlocks(Schematic)[0]) : nullptr;
+        if (Schematic)
+        {
+            Schematic->AddToRoot();
+            Schematic->GetDefaultObject<UHyperbeltSchematic>()->Setup(
+                FText::Format(NSLOCTEXT("Hyperbelt", "ResearchName", "Hyperbelt Mk.{0}"), Tier + 1),
+                FText::Format(NSLOCTEXT("Hyperbelt", "ResearchInfo", "Unlocks the Hyperbelt Mk.{0} and Hyperlift Mk.{0}: up to {1} resources per minute."),
+                              Tier + 1, FText::AsNumber(FMath::RoundToInt(PerMinute))),
+                Research[Tier],
+                LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Hyperbelt/Icons/Icon_HyperbeltMk%d.Icon_HyperbeltMk%d"), Tier + 1, Tier + 1)));
+        }
         for (const FPart &Part : Parts)
         {
             const auto Path = [&](const TCHAR *Prefix) {
@@ -269,7 +306,7 @@ void UHyperbeltGameInstanceModule::Apply()
             SetText(Defaults, TEXT("mDescription"), Description);
             Descriptor->GetDefaultObject<UHyperbeltDescriptor>()->Setup(Buildable, Vanilla ? Vanilla->GetDefaultObject() : nullptr,
                                                                         Name, Description, Tier + 1);
-            Recipe->GetDefaultObject<UHyperbeltRecipe>()->SetProduct(Descriptor);
+            Recipe->GetDefaultObject<UHyperbeltRecipe>()->Setup(Descriptor, Build[Tier]);
             Unlock->Add(Recipe);
         }
     }
@@ -281,27 +318,26 @@ void UHyperbeltGameInstanceModule::Apply()
 UHyperbeltWorldModule::UHyperbeltWorldModule()
 {
     bRootModule = true;
-    mSchematics.Add(UHyperbeltSchematic::StaticClass());
 }
 
 void UHyperbeltWorldModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
 {
+    if (Phase == ELifecyclePhase::CONSTRUCTION)
+    {
+        // Before SML registers this module's content: the MAM tree and its three researches.
+        if (UClass *Tree = LoadClass<UFGResearchTree>(nullptr, TEXT("/Hyperbelt/ResearchTree_Hyperbelt.ResearchTree_Hyperbelt_C")))
+            mResearchTrees.AddUnique(Tree);
+        else
+            UE_LOG(LogHyperbelt, Error, TEXT("Could not load the Hyperbelt research tree; nothing can be unlocked"));
+        for (int32 Tier = 1; Tier <= Tiers; ++Tier)
+            if (UClass *Schematic = LoadClass<UFGSchematic>(
+                    nullptr, *FString::Printf(TEXT("/Hyperbelt/Research_HyperbeltMk%d.Research_HyperbeltMk%d_C"), Tier, Tier)))
+                mSchematics.AddUnique(Schematic);
+    }
     Super::DispatchLifecycleEvent(Phase);
     UWorld *World = GetWorld();
     if (Phase != ELifecyclePhase::POST_INITIALIZATION || !World || World->GetNetMode() == NM_Client)
         return;
-    // ponytail: no milestone yet, the recipes are granted as soon as the schematic manager
-    // exists. Replace with a real milestone and cost before release.
-    World->GetTimerManager().SetTimer(
-        UnlockTimer, FTimerDelegate::CreateWeakLambda(this, [this, World] {
-            AFGSchematicManager *Manager = AFGSchematicManager::Get(World);
-            if (!Manager)
-                return;
-            if (!Manager->IsSchematicPurchased(UHyperbeltSchematic::StaticClass()))
-                Manager->GiveAccessToSchematic(UHyperbeltSchematic::StaticClass(), nullptr);
-            World->GetTimerManager().ClearTimer(UnlockTimer);
-        }),
-        1.0f, true);
     // The factory tick follows the fastest Hyperbelt actually running, so unbuilt fast tiers cost nothing.
     World->GetTimerManager().SetTimer(
         TickTimer, FTimerDelegate::CreateLambda([] { SetFactoryTick(FastestSeen.exchange(0.f) / AFGBuildableConveyorBase::ITEM_SPACING * 60.f); }),

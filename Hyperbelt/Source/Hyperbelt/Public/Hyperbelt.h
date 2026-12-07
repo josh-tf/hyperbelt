@@ -33,7 +33,11 @@ class HYPERBELT_API UHyperbeltRecipe : public UFGRecipe
     GENERATED_BODY()
   public:
     UHyperbeltRecipe();
-    void SetProduct(TSubclassOf<UFGItemDescriptor> Descriptor) { mProduct = {FItemAmount(Descriptor, 1)}; }
+    void Setup(TSubclassOf<UFGItemDescriptor> Descriptor, const TArray<FItemAmount> &Cost)
+    {
+        mProduct = {FItemAmount(Descriptor, 1)};
+        mIngredients = Cost;
+    }
 };
 UCLASS()
 class HYPERBELT_API UHyperbeltUnlock : public UFGUnlockRecipe
@@ -42,12 +46,14 @@ class HYPERBELT_API UHyperbeltUnlock : public UFGUnlockRecipe
   public:
     void Add(TSubclassOf<UFGRecipe> Recipe) { mRecipes.AddUnique(Recipe); }  // the game's AddRecipe is editor only
 };
-UCLASS()
+/** One MAM research per tier; Blueprint children are the nodes of ResearchTree_Hyperbelt (scripts/make-assets.py). */
+UCLASS(Blueprintable)
 class HYPERBELT_API UHyperbeltSchematic : public UFGSchematic
 {
     GENERATED_BODY()
   public:
     UHyperbeltSchematic();
+    void Setup(const FText &Name, const FText &Description, const TArray<FItemAmount> &Cost, UTexture2D *Icon);
 };
 
 UCLASS()
@@ -71,5 +77,5 @@ class HYPERBELT_API UHyperbeltWorldModule : public UGameWorldModule
     virtual void DispatchLifecycleEvent(ELifecyclePhase Phase) override;
 
   private:
-    FTimerHandle UnlockTimer, TickTimer;
+    FTimerHandle TickTimer;
 };

@@ -117,14 +117,59 @@ def render(objects, eye, target, fov, w, h, background=None, paint=(1.0, 0.42, 0
 
 
 icons = assets / "icons"
+# Same framing as the game's belt icons: one short piece seen from a front corner, with a margin around it.
+CORNER = dict(eye=(100 - 700, -700, 560), target=(100, 0, -5), fov=17)
+THREE = [(tier, FLAT, (0, (2 - tier) * 215, 0), 1) for tier in TIERS]  # Mk.1 nearest the camera
 for tier in TIERS:
-    save_png(icons / ("Icon_HyperbeltMk%d.png" % tier),
-             render([(tier, FLAT, (0, 0, 0), 2)], (-150, -250, 215), (175, 0, -5), 40, 256, 256))
+    save_png(icons / ("Icon_HyperbeltMk%d.png" % tier), render([(tier, FLAT, (0, 0, 0), 1)], w=256, h=256, **CORNER))
     save_png(icons / ("Icon_HyperliftMk%d.png" % tier),
-             render([(tier, UPRIGHT, (0, 0, 0), 2)], (-420, -330, 260), (0, 0, 200), 40, 256, 256))
-save_png(root / "Hyperbelt" / "Resources" / "Icon128.png",
-         render([(tier, FLAT, (0, (tier - 2) * 205, 0), 2) for tier in TIERS], (-60, -330, 620), (215, 0, 0), 40, 128, 128,
-                background=(0.045, 0.05, 0.06), ss=4))
+             render([(tier, UPRIGHT, (0, 0, 0), 2)], (-560, -440, 200), (0, 0, 200), 44, 256, 256))
+# The research tree's icon in the MAM, and the mod icon: all three tiers together.
+save_png(icons / "Icon_HyperbeltResearch.png", render(THREE, (100 - 700, -700, 560), (100, 0, -5), 33, 256, 256))
+
+
+def flat_icon(size=128, ss=4):
+    """The mod icon: a gauge with its needle in the top zone, sitting on a belt. Flat white on a dark rounded tile."""
+    g = (np.arange(size * ss) + .5) / (size * ss)
+    X, Y = np.meshgrid(g, g)
+
+    def mask(polygons):
+        m = np.zeros_like(X, bool)
+        for p in polygons:
+            inside = np.zeros_like(X, bool)
+            for (x0, y0), (x1, y1) in zip(p, p[1:] + p[:1]):
+                if y0 != y1:
+                    inside ^= (((y0 <= Y) & (Y < y1)) | ((y1 <= Y) & (Y < y0))) & (X < x0 + (Y - y0) * (x1 - x0) / (y1 - y0))
+            m |= inside
+        return m
+
+    cx, cy = .5, .56
+
+    def at(r, a):
+        return cx + r * np.cos(np.radians(a)), cy - r * np.sin(np.radians(a))
+
+    def arc(r0, r1, a0, a1, n=40):
+        angles = [a0 + (a1 - a0) * i / n for i in range(n + 1)]
+        return [at(r1, a) for a in angles] + [at(r0, a) for a in reversed(angles)]
+
+    def chevron(x, y0=.715, y1=.865, t=.07, d=.075):
+        mid = (y0 + y1) / 2
+        return [(x, y0), (x + t, y0), (x + t + d, mid), (x + t, y1), (x, y1), (x + d, mid)]
+
+    white = mask([arc(.33, .40, 180, 48), arc(.29, .44, 40, 0),                                # dial and its top zone
+                  [at(.035, 104), at(.31, 14), at(.035, -76), at(.056, 194)],                   # needle at max
+                  [at(.06, a) for a in range(0, 360, 6)]]                                       # hub
+                 + [arc(.25, .31, a - 2.2, a + 2.2, 4) for a in (180, 147, 114, 81)]            # ticks
+                 + [[(.08, .68), (.92, .68), (.92, .90), (.08, .90)]])                          # belt
+    white &= ~mask([chevron(x) for x in (.16, .36, .56, .76)])
+    r = .14
+    dx, dy = np.maximum(np.abs(X - .5) - (.5 - r), 0), np.maximum(np.abs(Y - .5) - (.5 - r), 0)
+    tile = dx * dx + dy * dy <= r * r
+    rgba = np.dstack([np.where(white[..., None], 1.0, np.array([.07, .08, .10])), tile.astype(float)])
+    return rgba.reshape(size, ss, size, ss, 4).mean((1, 3))
+
+
+save_png(root / "Hyperbelt" / "Resources" / "Icon128.png", flat_icon())
 if "--previews" in sys.argv:
     dark = (0.16, 0.17, 0.19)
     for tier in TIERS:
