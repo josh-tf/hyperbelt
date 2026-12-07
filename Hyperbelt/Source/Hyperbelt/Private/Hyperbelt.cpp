@@ -82,6 +82,11 @@ std::atomic<float> FastestSeen{0.f};
 // One fast chain is sampled each second to measure how often the factory really ticks.
 std::atomic<AFGConveyorChainActor *> SampledChain{nullptr};
 std::atomic<int32> SampledTicks{0};
+// ponytail: diagnostics for the ~5% shortfall at 30,000 (0.5.1); remove once it is understood.
+// Items entering and leaving the sampled chain, with sums of the entry arguments in 1/100 cm and 1/100 ms.
+std::atomic<int32> Enqueued{0}, Grabbed{0}, GrabFailed{0};
+std::atomic<int64> OffsetSum{0}, DebtSum{0}, SpaceSum{0};
+std::atomic<int32> OffsetMax{0}, SpaceMin{INT32_MAX};
 
 // Sets the game's factory tick so a belt carrying PerMinute gets one tick per item; 0 restores the game's values.
 void SetFactoryTick(float PerMinute)
@@ -215,6 +220,26 @@ void UHyperbeltGameInstanceModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
     });
 #if !WITH_EDITOR
     SUBSCRIBE_METHOD(AFGConveyorChainActor::Factory_Tick, &SubStepChainTick);
+    SUBSCRIBE_METHOD(AFGConveyorChainActor::Factory_EnqueueItem,
+                     [](auto &Scope, AFGConveyorChainActor *Chain, const FInventoryItem &, float InitialOffset, float TimeDebt) {
+                         if (Chain != SampledChain.load(std::memory_order_relaxed))
+                             return;
+                         const int32 Space = FMath::RoundToInt32(Chain->GetCachedAvailableSpace_Threadsafe() * 100.f);
+                         const int32 Offset = FMath::RoundToInt32(InitialOffset * 100.f);
+                         Enqueued.fetch_add(1, std::memory_order_relaxed);
+                         OffsetSum.fetch_add(Offset, std::memory_order_relaxed);
+                         DebtSum.fetch_add(FMath::RoundToInt64(TimeDebt * 100000.f), std::memory_order_relaxed);
+                         SpaceSum.fetch_add(Space, std::memory_order_relaxed);
+                         int32 Seen = OffsetMax.load(std::memory_order_relaxed);
+                         while (Offset > Seen && !OffsetMax.compare_exchange_weak(Seen, Offset)) {}
+                         Seen = SpaceMin.load(std::memory_order_relaxed);
+                         while (Space < Seen && !SpaceMin.compare_exchange_weak(Seen, Space)) {}
+                     });
+    SUBSCRIBE_METHOD_AFTER(AFGConveyorChainActor::Factory_GrabOutput,
+                           [](bool Result, AFGConveyorChainActor *Chain, FInventoryItem &, TSubclassOf<UFGItemDescriptor>) {
+                               if (Chain == SampledChain.load(std::memory_order_relaxed))
+                                   (Result ? Grabbed : GrabFailed).fetch_add(1, std::memory_order_relaxed);
+                           });
 #endif
 }
 
@@ -353,9 +378,18 @@ void UHyperbeltWorldModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
             SampledChain = nullptr;
             const uint64 Frames = GFrameCounter - LastFrame;
             LastFrame = GFrameCounter;
+            const int32 In = Enqueued.exchange(0), Out = Grabbed.exchange(0), OutFailed = GrabFailed.exchange(0);
+            const double Per = FMath::Max(In, 1) * 100.0;
+            const double Offset = OffsetSum.exchange(0) / Per, Debt = DebtSum.exchange(0) / Per, Space = SpaceSum.exchange(0) / Per;
+            const float MaxOffset = OffsetMax.exchange(0) / 100.f, MinSpace = SpaceMin.exchange(INT32_MAX) / 100.f;
             if (PerMinute > 0.f && ++Seconds % 5 == 0)
+            {
                 UE_LOG(LogHyperbelt, Display, TEXT("Last second: %d factory ticks (ceiling %d items/min, fastest belt set to %.0f), %llu frames"),
                        Ticks, Ticks * 60, PerMinute, Frames);
+                UE_LOG(LogHyperbelt, Display,
+                       TEXT("  sampled belt: %d in, %d out, %d empty grabs; entry offset avg %.1f max %.1f cm, time debt avg %.3f ms, free space avg %.1f min %.1f cm"),
+                       In, Out, OutFailed, Offset, MaxOffset, Debt, Space, In ? MinSpace : 0.f);
+            }
         }),
         1.0f, true);
 }
