@@ -98,3 +98,16 @@ So the loss is in the chain's movement step when an item moves more than one slo
 belt can be made lossless with this one small hook. Not yet measured: actual throughput (expected to be
 rounded down to whole items per frame at the receiving end), a long belt, low fps, belts feeding
 splitters or machines, and multiplayer clients.
+
+## Factory tick result (2026-12-08, BeltSpeedV2 0.0.6, Josh, CL 523335)
+
+Two dead ends first: with only the chain hook (0.0.4) throughput was exactly one item per frame, because
+the game puts one item per frame onto a chain; pulling extra items from the hook (0.0.5) made it worse
+(about 55 items/s, items invisible), so that code is off.
+
+0.0.6 sets the game's own `UFGFactoryTickSettings` (`mMaxFactoryDeltaTime` = 1/600 s, `mMaxSubsteps` = 32),
+found by inspecting the bamfp author's mods, which expose the same two settings. Result on the Mk.6 test
+belt: throughput monitor flat at 30,000/min and all 500 screws arrived. The chain hook was still on.
+
+Open: fps cost in a large save, whether the chain hook is still needed, behaviour below about 19 fps,
+other mods that hook factory ticks, multiplayer and dedicated servers.
