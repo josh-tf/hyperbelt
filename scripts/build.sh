@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Builds the BeltSpeedTest plugin for the Windows client with the toolchain in
+# ~/development/satisfactory/.toolchains (see that repo's scripts/build-linux.sh).
+set -euo pipefail
+ulimit -c 0
+root=$(cd "$(dirname "$0")/.." && pwd)
+T=${TOOLCHAINS:-$HOME/development/satisfactory/.toolchains}
+project="$T/sml-project/FactoryGame.uproject"
+engine="$T/UnrealEngineCSS"
+export WINEDEBUG=-all UE_WINE_MSVC="$T/msvc"
+dest="$T/sml-project/Mods/BeltSpeedTest"
+rm -rf "$dest"
+cp -a "$root/BeltSpeedTest" "$dest"
+bash "$engine/Engine/Build/BatchFiles/Linux/Build.sh" FactoryEditor Linux Development "-Project=$project" -WaitMutex -MaxParallelActions=8
+bash "$engine/Engine/Build/BatchFiles/RunUAT.sh" "-ScriptsForProject=$project" PackagePlugin "-project=$project" \
+    -DLCName=BeltSpeedTest -clientconfig=Shipping -serverconfig=Shipping -utf8output -build -nocompileeditor \
+    -ubtargs=-MaxParallelActions=8 -platform=Win64
+mkdir -p "$root/dist"
+cp "$T/sml-project/Saved/ArchivedPlugins/BeltSpeedTest/BeltSpeedTest-Windows.zip" "$root/dist/"
+echo "Package: $root/dist/BeltSpeedTest-Windows.zip"
