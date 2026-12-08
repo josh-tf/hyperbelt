@@ -172,7 +172,8 @@ def load_lift(tier, height=800):
     # Inside, the game fades it to black so the opening looks dark; a black cap just behind its mouth (last rib at
     # 88 cm, inner opening |y| < 72, z -14..124) does the same here.
     cap = (np.array([[188, -76, -18], [188, 76, -18], [188, 76, 128], [188, -76, 128]], float), np.zeros((4, 2)),
-           [(0, 1, 2), (0, 2, 3), (0, 2, 1), (0, 3, 2)], np.array([[[0, 0, 0, 1]]], np.float32), np.zeros((1, 1, 4), np.float32))
+           [(0, 1, 2), (0, 2, 3), (0, 2, 1), (0, 3, 2)], np.array([[[0, 0, 0, 1]]], np.float32),
+           np.array([[[0, 1, 1, 1]]], np.float32))  # unlit, so it stays black
     for z, rotation in ((0, FLAT), (height, turn)):
         meshes.append(((CONNECTOR[0] + [100, 0, 0]) @ rotation.T + [0, 0, z], *CONNECTOR[1:]))
         meshes.append((cap[0] @ rotation.T + [0, 0, z], *cap[1:]))
@@ -327,10 +328,10 @@ CORNER = dict(eye=(-734.4, -703.8, 659.1), target=(112.5, 13.1, -25.8), fov=12.6
 THREE = [(tier, FLAT, (0, (2 - tier) * 215, 0), 1) for tier in TIERS]  # Mk.1 nearest the camera
 for tier in TIERS:
     save_png(icons / ("Icon_HyperbeltMk%d.png" % tier), render([(tier, FLAT, (0, 0, 0), 1)], w=256, h=256, paint=BELT_PAINT, **CORNER))
-    # The game's Mk.6 lift icon's camera, fitted the same way to an 8 m lift (IoU 0.95 against
-    # vanilla/textures/ConveyorLiftMk6_512): azimuth -48.1, elevation 27.6, fov 25.3, 2318 cm from its middle.
+    # The game's Mk.6 lift icon's camera, fitted to an 8 m lift's silhouette and its two dark openings (score 0.80 against
+    # vanilla/textures/ConveyorLiftMk6_512): azimuth -41.0, elevation 29.9, fov 19.4, 2970 cm from its middle.
     save_png(icons / ("Icon_HyperliftMk%d.png" % tier),
-             render([(("lift", tier), FLAT, (0, 0, 0), 1)], (1363.6, -1542.7, 1531.2), (-8.6, -13.4, 458.3), 25.29, 256, 256))
+             render([(("lift", tier), FLAT, (0, 0, 0), 1)], (1931.1, -1714.3, 1910.1), (-10.8, -23.7, 429.0), 19.43, 256, 256))
 # The research tree's icon in the MAM, and the mod icon: all three tiers together.
 save_png(icons / "Icon_HyperbeltResearch.png", render(THREE, (100 - 700, -700, 560), (100, 0, -5), 33, 256, 256, paint=BELT_PAINT))
 
