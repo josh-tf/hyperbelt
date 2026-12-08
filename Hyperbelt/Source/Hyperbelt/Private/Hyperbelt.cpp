@@ -1,6 +1,6 @@
 // Hyperbelt: three tiers of belt and lift whose speeds are settings.
 //
-// Why it works (docs/feasibility.md for the tests, docs/belt-only-ticks.md for the design):
+// Why it works (research/feasibility.md for the tests, research/belt-only-ticks.md for the design):
 //  - The game's conveyor chain loses items once an item moves more than one slot (120 cm) per tick, and the
 //    building at a belt's end takes at most one item per tick. So fast belts need more, smaller ticks.
 //  - Only the fast belts and the buildings at their ends get them: on the server, fast chains skip the
@@ -176,7 +176,7 @@ float ChainSpeed(AFGConveyorChainActor *Chain)
     return Speed;
 }
 
-// The fast pass (docs/belt-only-ticks.md). On the server, fast chains skip the game's factory tick and are ticked
+// The fast pass (research/belt-only-ticks.md). On the server, fast chains skip the game's factory tick and are ticked
 // right after it instead, in K small rounds, each followed by the buildings at their ends taking one item. The
 // rest of the factory keeps the game's own tick rate, so the cost follows the number of fast belts, not factory size.
 FCriticalSection PendingLock;

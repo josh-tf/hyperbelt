@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: build.sh [Hyperbelt|BeltSpeedTest]. Builds that plugin for the Windows client with the toolchain in
+# Usage: build.sh [Hyperbelt]. Builds that plugin for the Windows client with the toolchain in
 # ~/development/satisfactory/.toolchains (see that repo's scripts/build-linux.sh).
 set -euo pipefail
 ulimit -c 0

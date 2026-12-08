@@ -32,7 +32,7 @@ Use the same mod version on host and clients, and keep a backup of saves you tes
 bash scripts/build.sh
 ```
 
-[Belt and lift models](docs/lift-models.md) · [How fast belts tick](docs/belt-only-ticks.md)
+[Belt and lift models](docs/lift-models.md) · [Research notes](research/README.md)
 
 ## Credits
 

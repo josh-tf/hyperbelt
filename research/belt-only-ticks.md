@@ -106,5 +106,5 @@ sub-step uses, just for fewer actors.
 
 1. Two containers and one 120k belt, 500 screws: all arrive, and throughput matches today's build.
 2. A splitter/merger manifold into manufacturers at 30k: no losses, and machines stay full.
-3. Josh's big save with 3 × Mk.3 at 90k: compare fps against 0.7.0. This is the issue #5 case.
+3. A big save with 3 × Mk.3 at 90k: compare fps against 0.7.0. This is the issue #5 case.
 4. Multiplayer client: belts still look right.
