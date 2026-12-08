@@ -193,7 +193,8 @@ uint64 PassCycles = 0;
 uint32 PassFrames = 0;
 // Belt time a capped frame could not step (seconds), made up by later frames' spare rounds. Game thread only.
 float Carry = 0.f;
-constexpr int32 MaxRounds = 64;
+// 120,000/min needs 80 rounds a frame on a 30 Hz dedicated server; 128 covers that down to about 19 fps.
+constexpr int32 MaxRounds = 128;
 constexpr float MaxCarry = 0.5f; // ponytail: past half a second behind (fps stuck below the cap), belts deliver less
 
 // Lets the pass call a building's input pull, which the game keeps protected. Adds nothing to the base class.
@@ -296,7 +297,7 @@ void FastPass(AFGBuildableSubsystem *, float DeltaTime, ELevelTick TickType)
     while (Fastest > Seen && !FastestSeen.compare_exchange_weak(Seen, Fastest, std::memory_order_relaxed)) {}
 
     // At most MaxRounds rounds of at most MaxStepDistance each. A frame that needs more (a 120k belt below about
-    // 37 fps, a hitch) steps what it can and carries the rest, so throughput averages out at the setting.
+    // 19 fps, a hitch) steps what it can and carries the rest, so throughput averages out at the setting.
     const float Budget = DeltaTime + Carry;
     const int32 Rounds = FMath::Clamp(FMath::CeilToInt32(Fastest * Budget / MaxStepDistance), 1, MaxRounds);
     const float Simulated = FMath::Min(Budget, Rounds * MaxStepDistance / FMath::Max(Fastest, 1.f));
@@ -338,6 +339,25 @@ void FastPass(AFGBuildableSubsystem *, float DeltaTime, ELevelTick TickType)
     PassRounds += Rounds;
     PassCycles += FPlatformTime::Cycles64() - Start;
     ++PassFrames;
+    // Every 5 s while a fast belt runs: what the fast pass costs, for performance reports.
+    static double LastLog = FPlatformTime::Seconds();
+    static uint64 LastFrame = GFrameCounter;
+    const double Now = FPlatformTime::Seconds();
+    if (Now - LastLog < 5.0)
+        return;
+    const float Seconds = float(Now - LastLog);
+    const uint64 Frames = GFrameCounter - LastFrame;
+    UE_LOG(LogHyperbelt, Display,
+           TEXT("Fast pass, last %.0f s: fastest belt %.0f items/min, %.1f chains, %.1f end buildings, %.1f rounds per frame; "
+                "%.3f ms per frame (%llu frames, %.0f fps)"),
+           Seconds, FastestSeen.exchange(0.f) / AFGBuildableConveyorBase::ITEM_SPACING * 60.f, float(PassChains) / PassFrames,
+           float(PassSinks) / PassFrames, float(PassRounds) / PassFrames, FPlatformTime::ToMilliseconds64(PassCycles) / PassFrames, Frames,
+           Frames / Seconds);
+    LastLog = Now;
+    LastFrame = GFrameCounter;
+    PassChains = PassSinks = PassRounds = 0;
+    PassCycles = 0;
+    PassFrames = 0;
 }
 } // namespace
 
@@ -552,25 +572,4 @@ void UHyperbeltWorldModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
                 mSchematics.AddUnique(Schematic);
     }
     Super::DispatchLifecycleEvent(Phase);
-    UWorld *World = GetWorld();
-    if (Phase != ELifecyclePhase::POST_INITIALIZATION || !World || World->GetNetMode() == NM_Client)
-        return;
-    // Every 5 s while a fast belt runs: what the fast pass costs, for performance reports.
-    World->GetTimerManager().SetTimer(
-        TickTimer, FTimerDelegate::CreateLambda([] {
-            static uint64 LastFrame = GFrameCounter;
-            const uint64 Frames = GFrameCounter - LastFrame;
-            const float Fastest = FastestSeen.exchange(0.f);
-            if (PassFrames > 0 && Fastest > 0.f)
-                UE_LOG(LogHyperbelt, Display,
-                       TEXT("Fast pass, last 5 s: fastest belt %.0f items/min, %.1f chains, %.1f end buildings, %.1f rounds per frame; "
-                            "%.3f ms per frame (%llu frames, %.0f fps)"),
-                       Fastest / AFGBuildableConveyorBase::ITEM_SPACING * 60.f, float(PassChains) / PassFrames, float(PassSinks) / PassFrames,
-                       float(PassRounds) / PassFrames, FPlatformTime::ToMilliseconds64(PassCycles) / PassFrames, Frames, Frames / 5.f);
-            LastFrame = GFrameCounter;
-            PassChains = PassSinks = PassRounds = 0;
-            PassCycles = 0;
-            PassFrames = 0;
-        }),
-        5.0f, true);
 }

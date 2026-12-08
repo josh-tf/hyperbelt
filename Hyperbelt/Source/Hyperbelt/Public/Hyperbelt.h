@@ -75,7 +75,4 @@ class HYPERBELT_API UHyperbeltWorldModule : public UGameWorldModule
   public:
     UHyperbeltWorldModule();
     virtual void DispatchLifecycleEvent(ELifecyclePhase Phase) override;
-
-  private:
-    FTimerHandle TickTimer;
 };
