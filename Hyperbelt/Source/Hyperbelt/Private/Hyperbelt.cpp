@@ -137,6 +137,32 @@ void DressLift(const UClass *LiftClass, TArray<FInstanceData> &Instances)
     }
 }
 
+// ponytail: one-off survey of the real lift's parts (the build box only has placeholder meshes), for modelling
+// per-tier lifts that fit. Remove once those models exist.
+void DescribeLift(const TCHAR *Path)
+{
+    const UClass *Lift = LoadClass<AFGBuildableConveyorLift>(nullptr, Path);
+    const auto *DataProperty = FindFProperty<FObjectProperty>(AFGBuildableConveyorLift::StaticClass(), TEXT("mConveyorLiftSparesDataCDO"));
+    const UObject *Data = Lift && DataProperty ? DataProperty->GetObjectPropertyValue_InContainer(Lift->GetDefaultObject()) : nullptr;
+    UE_LOG(LogHyperbelt, Display, TEXT("Lift survey %s: parts object %s"), Path, *GetPathNameSafe(Data));
+    if (!Data)
+        return;
+    for (TFieldIterator<FProperty> It(Data->GetClass()); It; ++It)
+    {
+        if (const auto *Float = CastField<FFloatProperty>(*It))
+            UE_LOG(LogHyperbelt, Display, TEXT("  %s = %.2f"), *It->GetName(), Float->GetPropertyValue_InContainer(Data));
+        const auto *Object = CastField<FObjectPropertyBase>(*It);
+        const auto *Mesh = Object ? Cast<UStaticMesh>(Object->GetObjectPropertyValue_InContainer(Data)) : nullptr;
+        if (!Mesh)
+            continue;
+        FString Materials;
+        for (const FStaticMaterial &Slot : Mesh->GetStaticMaterials())
+            Materials += GetNameSafe(Slot.MaterialInterface) + TEXT(" ");
+        UE_LOG(LogHyperbelt, Display, TEXT("  %s = %s: box %s, %d vertices, materials %s"), *It->GetName(), *Mesh->GetName(),
+               *Mesh->GetBoundingBox().ToString(), Mesh->GetNumVertices(0), *Materials);
+    }
+}
+
 void LoadLiftMaterials()
 {
     const TPair<const TCHAR *, const TCHAR *> Kinds[] = {
@@ -333,6 +359,8 @@ void UHyperbeltGameInstanceModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
 #if !WITH_EDITOR
     // Lifts draw as lightweight instances built from this list: give each tier its colour and trim.
     LoadLiftMaterials();
+    DescribeLift(TEXT("/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk6/Build_ConveyorLiftMk6.Build_ConveyorLiftMk6_C"));
+    DescribeLift(TEXT("/Hyperbelt/Build_HyperliftMk1.Build_HyperliftMk1_C"));
     SUBSCRIBE_METHOD_VIRTUAL(AFGBuildableConveyorLift::GetActorLightweightInstanceData_Implementation,
                              GetMutableDefault<AFGBuildableConveyorLift>(), [](auto &Scope, const AFGBuildableConveyorLift *Lift) {
                                  if (!LiftMaterials.Contains(Lift->GetClass()) && !LiftTrims.Contains(Lift->GetClass()))

@@ -38,9 +38,9 @@ def save_png(path, image):  # image: float RGBA 0..1
                      + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
-def load_tier(tier):
+def load_tier(tier, part="Hyperbelt"):
     v, vt, tris = [], [], []
-    for line in open(assets / ("SM_HyperbeltMk%d.obj" % tier)):
+    for line in open(assets / ("SM_%sMk%d.obj" % (part, tier))):
         p = line.split()
         if p[:1] == ["v"]:
             v.append([float(x) for x in p[1:]])
@@ -49,11 +49,12 @@ def load_tier(tier):
         elif p[:1] == ["f"]:
             q = [int(x.split("/")[0]) - 1 for x in p[1:]]
             tris += [(q[0], q[i], q[i + 1]) for i in range(1, len(q) - 1)]
-    return (np.array(v), np.array(vt), tris, load_png(assets / ("T_Hyperbelt_BC_Mk%d.png" % tier)),
-            load_png(assets / ("T_Hyperbelt_MREO_Mk%d.png" % tier)))
+    return (np.array(v), np.array(vt), tris, load_png(assets / ("T_%s_BC_Mk%d.png" % (part, tier))),
+            load_png(assets / ("T_%s_MREO_Mk%d.png" % (part, tier))))
 
 
 TIERS = {tier: load_tier(tier) for tier in (1, 2, 3)}
+LIFTS = {tier: load_tier(tier, "HyperliftIcon") for tier in TIERS}  # whole lifts, scripts/make-model.py
 UPRIGHT = np.array([[0, 0, -1], [0, 1, 0], [1, 0, 0]], float)  # belt running straight up, surface facing -X
 FLAT = np.eye(3)
 
@@ -70,7 +71,7 @@ def render(objects, eye, target, fov, w, h, background=None, paint=(1.0, 0.42, 0
     focal = (H / 2) / np.tan(np.radians(fov) / 2)
     light = np.array([0.35, -0.45, 0.82]) / np.linalg.norm([0.35, -0.45, 0.82])
     for tier, rotation, offset, segments in objects:
-        verts, uv, tris, base, masks = TIERS[tier]
+        verts, uv, tris, base, masks = TIERS[tier] if isinstance(tier, int) else LIFTS[tier[1]]
         for segment in range(segments):
             P = (verts + [200 * segment, 0, 0]) @ rotation.T + offset
             C = (P - eye) @ camera
@@ -122,8 +123,9 @@ CORNER = dict(eye=(100 - 700, -700, 560), target=(100, 0, -5), fov=17)
 THREE = [(tier, FLAT, (0, (2 - tier) * 215, 0), 1) for tier in TIERS]  # Mk.1 nearest the camera
 for tier in TIERS:
     save_png(icons / ("Icon_HyperbeltMk%d.png" % tier), render([(tier, FLAT, (0, 0, 0), 1)], w=256, h=256, **CORNER))
+    # Like the game's lift icons: the whole lift upright, seen from a front corner.
     save_png(icons / ("Icon_HyperliftMk%d.png" % tier),
-             render([(tier, UPRIGHT, (0, 0, 0), 2)], (-560, -440, 200), (0, 0, 200), 44, 256, 256))
+             render([(("lift", tier), FLAT, (0, 0, 0), 1)], (-900, -1300, 700), (0, 0, 280), 25, 256, 256))
 # The research tree's icon in the MAM, and the mod icon: all three tiers together.
 save_png(icons / "Icon_HyperbeltResearch.png", render(THREE, (100 - 700, -700, 560), (100, 0, -5), 33, 256, 256))
 
