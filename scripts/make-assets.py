@@ -128,54 +128,55 @@ for tier in TIERS:
         if unreal.get_default_object(descriptor.generated_class()).get_editor_property("mSmallIcon") != icon:
             raise RuntimeError(descriptor.get_name() + " did not keep its icon")
 
-# Lifts keep the vanilla Mk.6 meshes; each tier swaps in recoloured copies of its materials at runtime
-# (Hyperbelt.cpp, LoadLiftMaterials). Glow colours match the belts: Mk.1 cyan, Mk.2 amber, Mk.3 magenta.
-LIFT_GLOW = {1: (0.1, 1.4, 2.0), 2: (2.0, 0.8, 0.05), 3: (2.0, 0.1, 1.6)}
-for tier in TIERS:
-    for kind, vanilla, scale in (("Mid", base + "ConveyorLiftMk6/Material/MI_ConveyorLiftMid_Mk6", 1.0 + 0.5 * tier),
-                                 ("End", base + "ConveyorLiftMk1/Material/MI_ConveyorLift", 0.6 + 0.2 * tier)):
-        material = tools.create_asset("MI_Hyperlift%sMk%d" % (kind, tier), "/Hyperbelt", unreal.MaterialInstanceConstant,
-                                      unreal.MaterialInstanceConstantFactoryNew())
-        L.set_material_instance_parent(material, unreal.EditorAssetLibrary.load_asset(vanilla))
-        r, g, b = (c * scale for c in LIFT_GLOW[tier])
-        L.set_material_instance_vector_parameter_value(material, "Emissive Color", unreal.LinearColor(r, g, b, 1.0))
-        L.update_material_instance(material)
-        if not unreal.EditorAssetLibrary.save_loaded_asset(material):
-            raise RuntimeError("Could not save " + material.get_name())
-
-# Lift trim (collars and rails, scripts/make-model.py), added around each lift section at runtime. Its material is the
-# tier's lift material with the trim's own textures, so it glows in the same colour and takes the lift's paint.
-tools.import_asset_tasks([import_task("SM_HyperliftTrimMk%d.obj" % tier, options, unreal.FbxFactory()) for tier in TIERS]
-                         + [import_task("T_HyperliftTrim_%s_Mk%d.png" % (kind, tier)) for tier in TIERS
+# Lifts: each tier's own bottom housing, tube section and top housing (scripts/make-model.py), sized like the Mk.6's.
+# Hyperbelt.cpp gives each Hyperlift class a parts list with these. The material is the game's Mk.6 lift material
+# with our textures and the tier's light colour (Mk.1 cyan, Mk.2 amber, Mk.3 magenta), so it paints like vanilla.
+LIFT_GLOW = {1: (0.15, 2.1, 3.0), 2: (3.0, 1.2, 0.1), 3: (3.0, 0.15, 2.4)}
+lift_options = unreal.FbxImportUI()
+lift_options.import_mesh = True
+lift_options.import_as_skeletal = False
+lift_options.mesh_type_to_import = unreal.FBXImportType.FBXIT_STATIC_MESH
+lift_options.import_materials = False
+lift_options.import_textures = False
+lift_options.static_mesh_import_data.combine_meshes = True
+lift_options.static_mesh_import_data.auto_generate_collision = True  # lifts block the player, as vanilla ones do
+lift_options.static_mesh_import_data.generate_lightmap_u_vs = False
+PARTS = ("Bottom", "Mid", "Top")
+tools.import_asset_tasks([import_task("SM_Hyperlift%sMk%d.obj" % (part, tier), lift_options, unreal.FbxFactory())
+                          for tier in TIERS for part in PARTS]
+                         + [import_task("T_Hyperlift_%s_Mk%d.png" % (kind, tier)) for tier in TIERS
                             for kind in ("BC", "Refl", "AOMasks")]
-                         + [import_task("T_HyperliftTrim_N.png")])
-normal = load("T_HyperliftTrim_N")
+                         + [import_task("T_Hyperlift_N.png")])
+normal = load("T_Hyperlift_N")
 normal.set_editor_property("srgb", False)
 normal.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
 unreal.EditorAssetLibrary.save_loaded_asset(normal)
 for tier in TIERS:
-    textures = {"Albedo": load("T_HyperliftTrim_BC_Mk%d" % tier), "ReflectionMap": load("T_HyperliftTrim_Refl_Mk%d" % tier),
-                "AOMasks": load("T_HyperliftTrim_AOMasks_Mk%d" % tier), "Normal": normal}
+    textures = {"Albedo": load("T_Hyperlift_BC_Mk%d" % tier), "ReflectionMap": load("T_Hyperlift_Refl_Mk%d" % tier),
+                "AOMasks": load("T_Hyperlift_AOMasks_Mk%d" % tier), "Normal": normal}
     for name in ("ReflectionMap", "AOMasks"):
         textures[name].set_editor_property("srgb", False)
         textures[name].set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
     for texture in textures.values():
         texture.set_editor_property("filter", unreal.TextureFilter.TF_NEAREST)
         unreal.EditorAssetLibrary.save_loaded_asset(texture)
-    material = tools.create_asset("MI_HyperliftTrimMk%d" % tier, "/Hyperbelt", unreal.MaterialInstanceConstant,
+    material = tools.create_asset("MI_HyperliftMk%d" % tier, "/Hyperbelt", unreal.MaterialInstanceConstant,
                                   unreal.MaterialInstanceConstantFactoryNew())
-    L.set_material_instance_parent(material, load("MI_HyperliftMidMk%d" % tier))
+    L.set_material_instance_parent(material, unreal.EditorAssetLibrary.load_asset(base + "ConveyorLiftMk6/Material/MI_ConveyorLiftMid_Mk6"))
     for name, texture in textures.items():
         L.set_material_instance_texture_parameter_value(material, name, texture)
+    L.set_material_instance_vector_parameter_value(material, "Emissive Color", unreal.LinearColor(*LIFT_GLOW[tier], 1.0))
     L.update_material_instance(material)
-    unreal.EditorAssetLibrary.save_loaded_asset(material)
-    trim = load("SM_HyperliftTrimMk%d" % tier)
-    extent = trim.get_bounds().box_extent
-    if not (0.5 < extent.x < 0.6 and 0.5 < extent.y < 0.6):
-        raise RuntimeError("SM_HyperliftTrimMk%d was imported with the wrong size or axes: %s" % (tier, extent))
-    trim.set_material(0, material)
-    if not unreal.EditorAssetLibrary.save_loaded_asset(trim):
-        raise RuntimeError("Could not save SM_HyperliftTrimMk%d" % tier)
+    if not unreal.EditorAssetLibrary.save_loaded_asset(material):
+        raise RuntimeError("Could not save MI_HyperliftMk%d" % tier)
+    for part in PARTS:
+        mesh = load("SM_Hyperlift%sMk%d" % (part, tier))
+        extent = mesh.get_bounds().box_extent
+        if not (100 < extent.x < 115 or part == "Mid") or extent.z < 100:
+            raise RuntimeError("SM_Hyperlift%sMk%d was imported with the wrong size or axes: %s" % (part, tier, extent))
+        mesh.set_material(0, material)
+        if not unreal.EditorAssetLibrary.save_loaded_asset(mesh):
+            raise RuntimeError("Could not save SM_Hyperlift%sMk%d" % (part, tier))
 
 # The MAM research tree: three nodes in a column, Mk.1 at the top, each leading to the next.
 # The node data is a Blueprint struct, so it is filled in from text with the game's own field names.

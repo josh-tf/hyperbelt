@@ -12,7 +12,6 @@
 #include "Buildables/FGBuildableConveyorBase.h"
 #include "Buildables/FGBuildableConveyorLift.h"
 #include "Engine/StaticMesh.h"
-#include "InstanceData.h"
 #include "Materials/MaterialInterface.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -69,134 +68,45 @@ float SpeedFromOptions(const FString &Options, int32 Tier)
     return DefaultSpeeds[Tier];
 }
 
-// Per Hyperlift class: vanilla lift material -> that tier's recoloured copy (scripts/make-assets.py).
-TMap<const UClass *, TMap<const UMaterialInterface *, UMaterialInterface *>> LiftMaterials;
-// Per Hyperlift class: collars and rails added around every tube section. Unit-sized; fitted to each section's bounds.
-TMap<const UClass *, UStaticMesh *> LiftTrims;
-// The vanilla Mk.6 tube material: a lift section using it is a tube section (full or half height).
-const UMaterialInterface *VanillaTube = nullptr;
-
-// Adds Lift's tier trim around each tube section, and swaps the vanilla materials for the tier's.
-void DressLift(const UClass *LiftClass, TArray<FInstanceData> &Instances)
+// Gives each Hyperlift class its own parts list: a copy of the Mk.6's with that tier's bottom housing, tube section and
+// top housing (scripts/make-model.py), so the lift and its build preview show the tier's model.
+void GiveLiftsTheirParts()
 {
-    const auto *Swaps = LiftMaterials.Find(LiftClass);
-    UStaticMesh *const *Trim = LiftTrims.Find(LiftClass);
-    const int32 Vanilla = Instances.Num();
-    for (int32 Index = 0; Index < Vanilla; ++Index)
-    {
-        FInstanceData &Instance = Instances[Index];
-        if (!Instance.StaticMesh)
-            continue;
-        // ponytail: one-off description of a real lift's parts (the build box only has placeholder meshes); remove once trim fits.
-        static TSet<const UStaticMesh *> Described;
-        if (!Described.Contains(Instance.StaticMesh))
-        {
-            Described.Add(Instance.StaticMesh);
-            FString Materials;
-            for (const FStaticMaterial &Slot : Instance.StaticMesh->GetStaticMaterials())
-                Materials += GetNameSafe(Slot.MaterialInterface) + TEXT(" ");
-            UE_LOG(LogHyperbelt, Display, TEXT("Lift part %s: box %s, materials %s"), *Instance.StaticMesh->GetName(),
-                   *Instance.StaticMesh->GetBoundingBox().ToString(), *Materials);
-        }
-        bool Tube = false;
-        const TArray<FStaticMaterial> &Slots = Instance.StaticMesh->GetStaticMaterials();
-        for (int32 Slot = 0; Slot < Slots.Num(); ++Slot)
-        {
-            const UMaterialInterface *Current = Instance.OverridenMaterials.IsValidIndex(Slot) && Instance.OverridenMaterials[Slot]
-                                                    ? Instance.OverridenMaterials[Slot].Get()
-                                                    : Slots[Slot].MaterialInterface.Get();
-            Tube |= Current == VanillaTube;
-            if (UMaterialInterface *const *Ours = Swaps ? Swaps->Find(Current) : nullptr)
-            {
-                if (Instance.OverridenMaterials.Num() <= Slot)
-                    Instance.OverridenMaterials.SetNum(Slot + 1);
-                Instance.OverridenMaterials[Slot] = *Ours;
-            }
-        }
-        if (!Tube || !Trim)
-            continue;
-        // The trim spans X/Y -0.5..0.5 and Z 0..1: stretch it over the section's box, which runs up local Z.
-        const FBox Box = Instance.StaticMesh->GetBoundingBox();
-        const FVector Size = Box.GetSize();
-        if (Size.Z < Size.X || Size.Z < Size.Y)
-        {
-            static bool Logged = false;
-            UE_CLOG(!Logged, LogHyperbelt, Warning, TEXT("Lift section %s is not upright (%s); no trim"), *Instance.StaticMesh->GetName(),
-                    *Size.ToString());
-            Logged = true;
-            continue;
-        }
-        FInstanceData Added = Instance; // same paint data and mobility as the section it wraps
-        Added.StaticMesh = *Trim;
-        Added.OverridenMaterials.Reset();
-        Added.CollisionProfileName = TEXT("NoCollision");
-        Added.bUseBatchedCollision = false;
-        Added.RelativeTransform =
-            FTransform(FQuat::Identity, FVector(Box.GetCenter().X, Box.GetCenter().Y, Box.Min.Z), Size) * Instance.RelativeTransform;
-        Instances.Add(Added);
-    }
-}
-
-// ponytail: one-off survey of the real lift's parts (the build box only has placeholder meshes), for modelling
-// per-tier lifts that fit. Remove once those models exist.
-void DescribeLift(const TCHAR *Path)
-{
-    const UClass *Lift = LoadClass<AFGBuildableConveyorLift>(nullptr, Path);
-    const auto *DataProperty = FindFProperty<FObjectProperty>(AFGBuildableConveyorLift::StaticClass(), TEXT("mConveyorLiftSparesDataCDO"));
-    const UObject *Data = Lift && DataProperty ? DataProperty->GetObjectPropertyValue_InContainer(Lift->GetDefaultObject()) : nullptr;
-    UE_LOG(LogHyperbelt, Display, TEXT("Lift survey %s: parts object %s"), Path, *GetPathNameSafe(Data));
-    if (!Data)
-        return;
-    for (TFieldIterator<FProperty> It(Data->GetClass()); It; ++It)
-    {
-        if (const auto *Float = CastField<FFloatProperty>(*It))
-            UE_LOG(LogHyperbelt, Display, TEXT("  %s = %.2f"), *It->GetName(), Float->GetPropertyValue_InContainer(Data));
-        const auto *Object = CastField<FObjectPropertyBase>(*It);
-        const auto *Mesh = Object ? Cast<UStaticMesh>(Object->GetObjectPropertyValue_InContainer(Data)) : nullptr;
-        if (!Mesh)
-            continue;
-        FString Materials;
-        for (const FStaticMaterial &Slot : Mesh->GetStaticMaterials())
-            Materials += GetNameSafe(Slot.MaterialInterface) + TEXT(" ");
-        UE_LOG(LogHyperbelt, Display, TEXT("  %s = %s: box %s, %d vertices, materials %s"), *It->GetName(), *Mesh->GetName(),
-               *Mesh->GetBoundingBox().ToString(), Mesh->GetNumVertices(0), *Materials);
-    }
-}
-
-void LoadLiftMaterials()
-{
-    const TPair<const TCHAR *, const TCHAR *> Kinds[] = {
-        {TEXT("Mid"), TEXT("/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk6/Material/MI_ConveyorLiftMid_Mk6.MI_ConveyorLiftMid_Mk6")},
-        {TEXT("End"), TEXT("/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk1/Material/MI_ConveyorLift.MI_ConveyorLift")},
-    };
+    const auto *PartsProperty = FindFProperty<FObjectProperty>(AFGBuildableConveyorLift::StaticClass(), TEXT("mConveyorLiftSparesDataCDO"));
     for (int32 Tier = 1; Tier <= Tiers; ++Tier)
     {
-        const UClass *Lift = LoadClass<AFGBuildableConveyorLift>(
+        UClass *Lift = LoadClass<AFGBuildableConveyorLift>(
             nullptr, *FString::Printf(TEXT("/Hyperbelt/Build_HyperliftMk%d.Build_HyperliftMk%d_C"), Tier, Tier));
-        for (const auto &[Kind, VanillaPath] : Kinds)
+        UObject *Defaults = Lift ? Lift->GetDefaultObject() : nullptr;
+        UObject *Vanilla = Defaults && PartsProperty ? PartsProperty->GetObjectPropertyValue_InContainer(Defaults) : nullptr;
+        if (!Vanilla)
         {
-            auto *Vanilla = LoadObject<UMaterialInterface>(nullptr, VanillaPath);
-            auto *Ours = LoadObject<UMaterialInterface>(
-                nullptr, *FString::Printf(TEXT("/Hyperbelt/MI_Hyperlift%sMk%d.MI_Hyperlift%sMk%d"), Kind, Tier, Kind, Tier));
-            if (!Lift || !Vanilla || !Ours)
+            UE_LOG(LogHyperbelt, Warning, TEXT("Hyperlift Mk.%d keeps the vanilla model: no parts list"), Tier);
+            continue;
+        }
+        UObject *Parts = DuplicateObject(Vanilla, GetTransientPackage(), *FString::Printf(TEXT("HyperliftPartsMk%d"), Tier));
+        Parts->AddToRoot();
+        bool Complete = true;
+        for (const auto &[Field, Part] : {TPair<const TCHAR *, const TCHAR *>{TEXT("mBottomMesh"), TEXT("Bottom")},
+                                          {TEXT("mMidMesh"), TEXT("Mid")}, {TEXT("mHalfMidMesh"), TEXT("Mid")}, {TEXT("mTopMesh"), TEXT("Top")}})
+        {
+            const auto *Property = FindFProperty<FObjectPropertyBase>(Parts->GetClass(), Field);
+            UStaticMesh *Mesh = LoadObject<UStaticMesh>(
+                nullptr, *FString::Printf(TEXT("/Hyperbelt/SM_Hyperlift%sMk%d.SM_Hyperlift%sMk%d"), Part, Tier, Part, Tier));
+            if (!Property || !Mesh)
             {
-                UE_LOG(LogHyperbelt, Warning, TEXT("Hyperlift Mk.%d keeps the vanilla %s material"), Tier, Kind);
-                continue;
+                Complete = false;
+                break;
             }
-            Ours->AddToRoot();
-            LiftMaterials.FindOrAdd(Lift).Add(Vanilla, Ours);
-            if (Kind == Kinds[0].Key)
-                VanillaTube = Vanilla;
+            Mesh->AddToRoot();
+            Property->SetObjectPropertyValue_InContainer(Parts, Mesh);
         }
-        if (UStaticMesh *Trim = LoadObject<UStaticMesh>(
-                nullptr, *FString::Printf(TEXT("/Hyperbelt/SM_HyperliftTrimMk%d.SM_HyperliftTrimMk%d"), Tier, Tier));
-            Trim && Lift)
+        if (!Complete)
         {
-            Trim->AddToRoot();
-            LiftTrims.Add(Lift, Trim);
+            UE_LOG(LogHyperbelt, Warning, TEXT("Hyperlift Mk.%d keeps the vanilla model: its parts did not load"), Tier);
+            continue;
         }
-        else
-            UE_LOG(LogHyperbelt, Warning, TEXT("Hyperlift Mk.%d has no trim"), Tier);
+        PartsProperty->SetObjectPropertyValue_InContainer(Defaults, Parts);
     }
 }
 
@@ -357,18 +267,7 @@ void UHyperbeltGameInstanceModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
         Apply(PerMinute, GameMode->GetWorld());
     });
 #if !WITH_EDITOR
-    // Lifts draw as lightweight instances built from this list: give each tier its colour and trim.
-    LoadLiftMaterials();
-    DescribeLift(TEXT("/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk6/Build_ConveyorLiftMk6.Build_ConveyorLiftMk6_C"));
-    DescribeLift(TEXT("/Hyperbelt/Build_HyperliftMk1.Build_HyperliftMk1_C"));
-    SUBSCRIBE_METHOD_VIRTUAL(AFGBuildableConveyorLift::GetActorLightweightInstanceData_Implementation,
-                             GetMutableDefault<AFGBuildableConveyorLift>(), [](auto &Scope, const AFGBuildableConveyorLift *Lift) {
-                                 if (!LiftMaterials.Contains(Lift->GetClass()) && !LiftTrims.Contains(Lift->GetClass()))
-                                     return;
-                                 TArray<FInstanceData> Instances = Scope(Lift);
-                                 DressLift(Lift->GetClass(), Instances);
-                                 Scope.Override(Instances);
-                             });
+    GiveLiftsTheirParts();
     SUBSCRIBE_METHOD(AFGConveyorChainActor::Factory_Tick, &SubStepChainTick);
     SUBSCRIBE_METHOD(AFGConveyorChainActor::Factory_EnqueueItem,
                      [](auto &Scope, AFGConveyorChainActor *Chain, const FInventoryItem &, float InitialOffset, float TimeDebt) {

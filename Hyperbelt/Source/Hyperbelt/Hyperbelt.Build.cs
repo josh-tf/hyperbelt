@@ -12,7 +12,7 @@ public class Hyperbelt : ModuleRules
             "InputCore", "Slate", "SlateCore", "UMG", "NetCore", "PhysicsCore",
             "DeveloperSettings", "GeometryCollectionEngine", "AnimGraphRuntime", "AssetRegistry",
             "NavigationSystem", "AIModule", "GameplayTasks", "RenderCore", "CinematicCamera",
-            "Foliage", "GameplayTags", "AbstractInstance"
+            "Foliage", "GameplayTags"
         });
     }
 }

@@ -125,7 +125,7 @@ for tier in TIERS:
     save_png(icons / ("Icon_HyperbeltMk%d.png" % tier), render([(tier, FLAT, (0, 0, 0), 1)], w=256, h=256, **CORNER))
     # Like the game's lift icons: the whole lift upright, seen from a front corner.
     save_png(icons / ("Icon_HyperliftMk%d.png" % tier),
-             render([(("lift", tier), FLAT, (0, 0, 0), 1)], (-900, -1300, 700), (0, 0, 280), 25, 256, 256))
+             render([(("lift", tier), FLAT, (0, 0, 0), 1)], (-1500, -1900, 1100), (0, 0, 420), 25, 256, 256))
 # The research tree's icon in the MAM, and the mod icon: all three tiers together.
 save_png(icons / "Icon_HyperbeltResearch.png", render(THREE, (100 - 700, -700, 560), (100, 0, -5), 33, 256, 256))
 

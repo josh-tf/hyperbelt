@@ -141,85 +141,132 @@ def box(faces, x0, x1, y0, y1, z0, z1, u):
         faces.append(([c[i] for i in quad], u, n))
 
 
-# Lift trim: added around each vanilla Mk.6 lift section at runtime, scaled to that section's bounds. Unit space:
-# X and Y from -0.5 to 0.5 is the section's footprint, Z from 0 to 1 its height. Bands sit just outside the footprint.
-METAL, LIGHT = 0.25, 0.75  # U of the trim texture: painted dark metal, light strip
-def band(faces, z, h, lit):
-    o, t = 0.53, 0.03                                   # outer half width, thickness
-    for x0, x1, y0, y1 in ((-o, o, -o, -o + t), (-o, o, o - t, o), (-o, -o + t, -o, o), (o - t, o, -o, o)):
-        box(faces, x0, x1, y0, y1, z, z + h, METAL)
-    if lit:                                             # a thin light line around the middle of the band
-        g = o + 0.004
-        for x0, x1, y0, y1 in ((-g, g, -g, -g + t), (-g, g, g - t, g), (-g, -g + t, -g, g), (g - t, g, -g, g)):
-            box(faces, x0, x1, y0, y1, z + h * 0.4, z + h * 0.6, LIGHT)
+def quad(faces, points, u):
+    """A flat polygon whose outward side is the one its points run anticlockwise around."""
+    (ax, ay, az), (bx, by, bz), (cx, cy, cz) = points[:3]
+    ux, uy, uz, vx, vy, vz = bx - ax, by - ay, bz - az, cx - ax, cy - ay, cz - az
+    n = (uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)
+    size = sum(i * i for i in n) ** 0.5
+    faces.append((points, u, tuple(i / size for i in n)))
 
 
-def rail(faces, x, y):                                  # a light strip running up one corner
-    w = 0.025
-    box(faces, x - w, x + w, y - w, y + w, 0.0, 1.0, LIGHT)
+# Hyperlift parts, in cm, sized from the game's Mk.6 lift (logged by Hyperbelt 0.5.6):
+#   bottom housing  X -105.6..107.4  Y +-107.9  Z -64.2..225.3   (origin on the input connection)
+#   tube section    X +-95.6         Y +-87.7   Z 0..211.7       (repeats every 200 cm)
+#   top housing     X -105.6..107.4  Y +-107.9  Z -115.3..174.3  (origin on the output connection)
+#   bellow          X 0..100         Y +-99.4   Z -41.5..151.9   (the game's own, kept: belts join along X)
+# Texture bands (U): painted body, dark metal, the tier's light, light metal.
+PAINTED, DARK, LIT, GREY = 0.1, 0.35, 0.6, 0.9
+HX, HY = 106.0, 108.0                  # housing half sizes
+OY, OZ0, OZ1 = 93.0, -38.0, 150.0      # the opening through a housing along X: half width, floor, roof
+TX, TY = 95.6, 87.7                    # tube half sizes
 
 
-LIFT_TRIM = {
-    1: lambda f: band(f, 0.46, 0.08, True),                                                  # one lit collar
-    2: lambda f: [band(f, z, 0.07, True) for z in (0.2, 0.73)],                               # two lit collars
-    3: lambda f: [band(f, z, 0.06, True) for z in (0.1, 0.47, 0.84)]                          # three collars and
-        + [rail(f, sx * 0.545, sy * 0.545) for sx in (-1, 1) for sy in (-1, 1)],             # four corner rails
-}
+def housing(faces, tier, z0, z1):
+    """A housing open along X at both ends (the game turns the lift to face the belt), floor z0, roof z1."""
+    box(faces, -HX, HX, -HY, HY, z0, OZ0, PAINTED)                         # floor block
+    box(faces, -HX, HX, -HY, HY, OZ1, z1, PAINTED)                         # roof block
+    for side in (-1, 1):
+        box(faces, -HX, HX, *sorted((side * OY, side * HY)), OZ0, OZ1, PAINTED)   # side walls
+        box(faces, -HX + 12, HX - 12, *sorted((side * (OY - 2), side * OY)), OZ0, OZ1, DARK)  # inside lining
+        x = side * HX
+        xo = x + side * 4                                                  # rims stand 4 cm proud of each end
+        rim = (*sorted((x, xo)),)
+        box(faces, *rim, -HY, HY, OZ1, OZ1 + 14, DARK)                     # rim around the opening
+        box(faces, *rim, -HY, HY, OZ0 - 14, OZ0, DARK)
+        for wall in (-1, 1):
+            box(faces, *rim, *sorted((wall * OY, wall * HY)), OZ0, OZ1, DARK)
+        xl = xo + side * 0.6                                               # a light line inside the rim
+        for zl in (OZ1 + 4, OZ0 - 8):
+            box(faces, *sorted((xo, xl)), -OY - 6, OY + 6, zl, zl + 4, LIT)
+        for wall in (-1, 1):
+            box(faces, *sorted((xo, xl)), *sorted((wall * (OY + 2), wall * (OY + 6))), OZ0 - 8, OZ1 + 8, LIT)
+    box(faces, -HX + 6, HX - 6, -OY + 2, OY - 2, OZ0, OZ0 + 2, DARK)       # dark floor plate
+    for i in range(tier):                                                  # tier bands round the sides: 1, 2 or 3
+        z = OZ0 + 40 + i * 30
+        for side in (-1, 1):
+            box(faces, -HX + 14, HX - 14, *sorted((side * HY, side * (HY + 1))), z, z + 6, LIT)
+    if tier == 3:                                                          # Mk.3: light strips up the corners
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                box(faces, *sorted((sx * (HX - 5), sx * (HX + 1))), *sorted((sy * (HY - 5), sy * (HY + 1))), z0 + 8, z1 - 8, LIT)
 
 
-def write_lift_trim(tier):
-    faces = []
-    LIFT_TRIM[tier](faces)
-    with open(out / ("SM_HyperliftTrimMk%d.obj" % tier), "w") as f:
-        f.write("# generated by scripts/make-model.py\no SM_HyperliftTrimMk%d\n" % tier)
-        for points, u, n in faces:
-            f.writelines("v %.4f %.4f %.4f\n" % p for p in points)
-            f.writelines("vt %.4f 0.5\n" % u for _ in points)
-            f.write("vn %d %d %d\n" % n)
-        for i, (points, _, _) in enumerate(faces):
-            f.write("f " + " ".join("%d/%d/%d" % (4 * i + k + 1, 4 * i + k + 1, i + 1) for k in range(4)) + "\n")
-    print("Hyperlift trim Mk.%d: %d faces" % (tier, len(faces)))
+def chevron(faces, y, z, w, h, t, side):
+    """An upward chevron (^) on the face at y, pointing up, centred on X = 0, made of two slanted bars."""
+    for s in (-1, 1):
+        pts = [(s * w, y, z), (s * (w - t), y, z), (0, y, z + h - t), (0, y, z + h)]
+        if (s == 1) == (side == -1):
+            pts = pts[::-1]
+        quad(faces, pts, LIT)
 
 
-def lift_texel(tier, u):
-    """Lift trim textures (MM_FactoryBaked): albedo, ReflectionMap (metal, rough, emissive), AOMasks (AO, paint 1, paint 2)."""
-    if u < 0.5:
-        return (40, 42, 46, 255), (255, 110, 0, 255), (255, 255, 0, 255)  # dark metal, takes the primary paint
-    return (*TIER_COLOURS[tier - 1], 255), (0, 128, 255, 255), (255, 0, 0, 255)
+def tube(faces, tier):
+    box(faces, -TX + 22, TX - 22, -TY + 16, TY - 16, 0, 200, GREY)        # core
+    for sx in (-1, 1):                                                     # painted corner posts
+        for sy in (-1, 1):
+            box(faces, *sorted((sx * TX, sx * (TX - 26))), *sorted((sy * TY, sy * (TY - 24))), 0, 200, PAINTED)
+    for z in (0, 188):                                                     # dark collars at each joint
+        box(faces, -TX - 1.5, TX + 1.5, -TY - 1.5, TY + 1.5, z, z + 12, DARK)
+    box(faces, -TX + 26, TX - 26, -TY + 20, TY - 20, 200, 211, GREY)      # sleeve into the next piece
+    for side in (-1, 1):                                                   # front and back: dark panel, chevrons
+        y = side * (TY - 16)
+        box(faces, -38, 38, *sorted((y, y + side * 2)), 18, 182, DARK)
+        for i in range(tier):
+            chevron(faces, y + side * 2.4, 40 + i * 48, 26, 30, 9, side)
+        if tier >= 2:                                                      # Mk.2+: light strips on the side faces
+            x = side * (TX - 22)
+            for yl in (-30, 26):
+                box(faces, *sorted((x, x + side * 1)), yl, yl + 4, 14, 186, LIT)
+    if tier == 3:                                                          # Mk.3: corner strips on every post
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                box(faces, *sorted((sx * TX, sx * (TX + 1))), *sorted((sy * (TY - 14), sy * (TY - 10))), 14, 186, LIT)
 
 
-def write_lift_icon(tier):
-    """Icon-only model of a whole Hyperlift (cm): bottom and top housings with their openings, the tube and the
-    tier's trim. Same texture conventions as the belt (U bands below), so scripts/make-icons.py renders it alike."""
-    PAINTED, DARK, LIT, GREY = 0.1, 0.35, 0.6, 0.9
-    faces = []
-    box(faces, -60, 60, -60, 60, 0, 110, PAINTED)          # bottom housing
-    box(faces, -42, 42, -61.5, -59, 18, 92, DARK)          # its opening, facing the camera
-    box(faces, -60, 60, -60, 60, 450, 560, PAINTED)        # top housing
-    box(faces, -61.5, -59, -42, 42, 468, 542, DARK)        # its opening, facing left
-    box(faces, -48, 48, -48, 48, 110, 450, GREY)           # tube
-    box(faces, -22, 22, -41, -39, 110, 450, DARK)          # window onto the belt inside
-    trim = []
-    LIFT_TRIM[tier](trim)
-    for section in range(2):                               # the trim, as fitted around two 170 cm sections
-        for points, u, n in trim:
-            faces.append(([(x * 96, y * 96, 110 + 170 * (section + z)) for x, y, z in points], LIT if u > 0.5 else DARK, n))
-    with open(out / ("SM_HyperliftIconMk%d.obj" % tier), "w") as f:
-        f.write("# generated by scripts/make-model.py (icon only, not imported)\n")
+LIFT_PARTS = {"Bottom": lambda f, t: housing(f, t, -64.0, 225.0), "Mid": tube, "Top": lambda f, t: housing(f, t, -115.0, 174.0)}
+
+
+def write_obj(path, faces):
+    with open(path, "w") as f:
+        f.write("# generated by scripts/make-model.py\no %s\n" % path.stem)
         for points, u, n in faces:
             f.writelines("v %.3f %.3f %.3f\n" % p for p in points)
             f.writelines("vt %.4f 0.5\n" % u for _ in points)
-        for i in range(len(faces)):
-            f.write("f " + " ".join("%d/%d" % (4 * i + k + 1, 4 * i + k + 1) for k in range(4)) + "\n")
+            f.write("vn %.4f %.4f %.4f\n" % n)
+        index = 1
+        for i, (points, _, _) in enumerate(faces):
+            f.write("f " + " ".join("%d/%d/%d" % (index + k, index + k, i + 1) for k in range(len(points))) + "\n")
+            index += len(points)
 
-    def texel(u):  # (rgb, paint alpha, metallic, roughness, emissive)
+
+def write_lift(tier):
+    for part, build in LIFT_PARTS.items():
+        faces = []
+        build(faces, tier)
+        write_obj(out / ("SM_Hyperlift%sMk%d.obj" % (part, tier)), faces)
+    # A whole short lift for the build menu icon (scripts/make-icons.py): bottom, two tube sections, top.
+    faces = []
+    for part, z in (("Bottom", 0), ("Mid", 225), ("Mid", 425), ("Top", 740)):
+        piece = []
+        LIFT_PARTS[part](piece, tier)
+        faces += [([(x, y, zz + z) for x, y, zz in points], u, n) for points, u, n in piece]
+    write_obj(out / ("SM_HyperliftIconMk%d.obj" % tier), faces)
+
+    def texel(u):  # (rgb, paint alpha, metallic, roughness, emissive, paint mask)
         if u < 0.25:
-            return (205, 205, 205), 96, 255, 110, 0
+            return (205, 205, 205), 96, 255, 110, 0, 255
         if u < 0.5:
-            return (24, 25, 28), 255, 255, 120, 0
+            return (24, 25, 28), 255, 255, 120, 0, 0
         if u < 0.75:
-            return TIER_COLOURS[tier - 1], 255, 0, 128, 255
-        return (120, 124, 130), 255, 255, 90, 0
+            return TIER_COLOURS[tier - 1], 255, 0, 128, 255, 0
+        return (120, 124, 130), 255, 255, 90, 0, 0
+    # For the game's factory material (MM_FactoryBaked): albedo, ReflectionMap (metal, rough, emissive), AOMasks
+    # (AO, primary paint, secondary paint).
+    png(out / ("T_Hyperlift_BC_Mk%d.png" % tier), lambda u, v: (*texel(u)[0], 255), size=16)
+    png(out / ("T_Hyperlift_Refl_Mk%d.png" % tier), lambda u, v: (*texel(u)[2:5], 255), size=16)
+    png(out / ("T_Hyperlift_AOMasks_Mk%d.png" % tier), lambda u, v: (255, texel(u)[5], 0, 255), size=16)
+    # For the icon renderer: the belt's conventions.
     png(out / ("T_HyperliftIcon_BC_Mk%d.png" % tier), lambda u, v: (*texel(u)[0], texel(u)[1]))
     png(out / ("T_HyperliftIcon_MREO_Mk%d.png" % tier), lambda u, v: (*texel(u)[2:5], 255))
 
@@ -227,11 +274,8 @@ def write_lift_icon(tier):
 if __name__ == "__main__":
     for tier in PROFILES:
         write_mesh(tier)
-        write_lift_trim(tier)
-        write_lift_icon(tier)
-        for kind, i in (("BC", 0), ("Refl", 1), ("AOMasks", 2)):
-            png(out / ("T_HyperliftTrim_%s_Mk%d.png" % (kind, tier)), lambda u, v: lift_texel(tier, u)[i], size=16)
-    png(out / "T_HyperliftTrim_N.png", lambda u, v: (128, 128, 255, 255), size=16)
+        write_lift(tier)
+    png(out / "T_Hyperlift_N.png", lambda u, v: (128, 128, 255, 255), size=16)
     for tier in PROFILES:
         png(out / ("T_Hyperbelt_BC_Mk%d.png" % tier), lambda u, v: (*surface(tier, u, v)[0], surface(tier, u, v)[1]))
         png(out / ("T_Hyperbelt_MREO_Mk%d.png" % tier), lambda u, v: (*surface(tier, u, v)[2:5], 255))
