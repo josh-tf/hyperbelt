@@ -4,7 +4,7 @@
 
 An unofficial [Satisfactory](https://www.satisfactorygame.com/) mod. Three tiers of conveyor belt and lift, with the speed of each tier set per save, from 1,200 up to 120,000 items a minute, without losing items. Get it on [ficsit.app](https://ficsit.app/mod/Hyperbelt) or from [GitHub releases](https://github.com/josh-tf/hyperbelt/releases/latest).
 
-Built for Satisfactory 1.2.6 (CL520140) with SML 3.12.1. Windows client, plus Windows and Linux dedicated servers (servers untested so far). Compatible with [Teleport Logistics](https://ficsit.app/mod/TeleportLogistics).
+Built for Satisfactory 1.2.6 (CL520140) with SML 3.12.1. Windows client, plus Windows and Linux dedicated servers. Compatible with [Teleport Logistics](https://ficsit.app/mod/TeleportLogistics).
 
 **Why it doesn't lose items.** Most faster-belt mods just raise the belt's speed value. Past a few thousand items a minute, an item can then jump further in one frame than the game's belt code expects, so items go missing, belts jam, or machines at the end can't keep up. Hyperbelt keeps the speed in range instead: it splits each frame into small steps, but only for the fast belts and the buildings on their ends, and runs the game's own belt code for each step. No item ever moves further per step than on a vanilla Mk.6, and the rest of your factory ticks exactly as it does in vanilla, so the cost depends on how many fast belts you have, not how big your factory is.
 

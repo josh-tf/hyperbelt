@@ -1,14 +1,21 @@
-First public release. Beta: keep a backup of your saves.
+Dedicated servers and rebalanced costs. Beta: keep a backup of your saves.
 
-## What's in it
+## What's new
 
-- **Hyperbelt Mk.1 to Mk.3** and **Hyperlift Mk.1 to Mk.3**, built on the game's Mk.6 belt and lift with their own tier colours.
-- **Per-save speeds:** pause menu > Session Settings, one slider per tier, from 1,200 to 120,000 items a minute. Defaults are 2,400, 10,000 and 30,000.
-- **Unlocks** through the Hyperbelt research tree in the MAM.
-- **No lost items at speed:** only the fast belts and the buildings on their ends get extra ticks, so the rest of the factory runs exactly as in vanilla. [How it works](https://github.com/josh-tf/hyperbelt/wiki/How-it-works)
+- **Dedicated servers:** the zip now has Windows and Linux server builds next to the Windows client. Tested on a Linux server with Teleport Logistics: 120,000 items a minute, under 0.1 ms per server frame.
+- **120k on servers:** a server ticks 30 times a second, which capped belts at about 96,000 a minute. It now reaches 120,000.
+- **Costs placed against vanilla belts:** Mk.1 comes after the Mk.5 belt, Mk.2 at Tier 8, Mk.3 after the Mk.6 belt. Lifts cost double a belt, as in vanilla.
+
+| Tier | Research (MAM) | Belt (lift costs double) |
+| --- | --- | --- |
+| Mk.1 | 100 Alclad Aluminum Sheet, 100 Aluminum Casing, 50 Computer | 2 Alclad Aluminum Sheet |
+| Mk.2 | 50 Supercomputer, 50 Turbo Motor, 50 Fused Modular Frame | 2 Alclad Aluminum Sheet, 1 Heat Sink |
+| Mk.3 | 100 Ficsite Trigon, 50 Time Crystal, 25 Superposition Oscillator | 1 Ficsite Trigon, 1 Time Crystal, 1 Heat Sink |
+
+Pieces you already built stay; new costs apply to the next ones you build.
 
 ## Install
 
-Use [Satisfactory Mod Manager](https://smm.ficsit.app/) and search for Hyperbelt, or extract `Hyperbelt-0.9.4.zip` into `FactoryGame/Mods/Hyperbelt`.
+Use [Satisfactory Mod Manager](https://smm.ficsit.app/) and search for Hyperbelt. For a manual install, extract the `Windows`, `WindowsServer` or `LinuxServer` folder from `Hyperbelt-0.9.5.zip` into `FactoryGame/Mods/Hyperbelt`.
 
-Built for Satisfactory 1.2.6 (CL520140) with SML 3.12.1. Windows client; use the same mod version on host and clients.
+Built for Satisfactory 1.2.6 with SML 3.12.1. Use the same mod version on the server and every client. Joining a dedicated server works through Server Manager, not the session browser.
