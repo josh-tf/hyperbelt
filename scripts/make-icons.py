@@ -153,7 +153,7 @@ def vertex_red(glb):
 
 def load_lift(tier, height=800):
     """A whole Hyperlift posed like the game's lift icons: bottom housing opening to +X, tube sections every 200 cm,
-    top housing at height turned to open to -Y (game part origins)."""
+    top housing at height turned a quarter (game part origins)."""
     meshes = []
     turn = TOP_TURN
     for part, zs, rotation in (("Bottom", [0], FLAT), ("Mid", range(200, height - 100, 200), FLAT), ("Top", [height], turn)):
@@ -183,9 +183,9 @@ def load_connector():
 
 TIER_LIGHTS = [(40, 215, 255), (255, 170, 30), (255, 50, 200)]  # scripts/make-model.py TIER_COLOURS
 FLAT = np.eye(3)
-# As in the game's lift icon: the top housing turned half round, so the openings face opposite ways (a quarter turn
-# either way fits its silhouette worse).
-TOP_TURN = np.diag([-1.0, -1.0, 1.0])
+# As in the game's lift icon: the top housing turned a quarter round, so both openings face the camera (top one to its
+# left, bottom one to its right). The half turn fits the silhouette as well but shows the openings facing away.
+TOP_TURN = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
 TIERS = {tier: load_belt(tier) for tier in (1, 2, 3)}
 CONNECTOR = load_connector()
 LIFTS = {tier: load_lift(tier) for tier in TIERS}
