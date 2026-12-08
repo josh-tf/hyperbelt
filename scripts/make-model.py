@@ -150,50 +150,37 @@ def quad(faces, points, u):
     faces.append((points, u, tuple(i / size for i in n)))
 
 
-# Hyperlift parts, in cm, sized from the game's Mk.6 lift (logged by Hyperbelt 0.5.6):
+# Hyperlift add-ons, in cm. Hyperlifts are the game's Mk.6 lift; Hyperbelt.cpp attaches these to it at runtime.
+# Mk.6 part sizes (logged by Hyperbelt 0.5.6):
 #   bottom housing  X -105.6..107.4  Y +-107.9  Z -64.2..225.3   (origin on the input connection)
 #   tube section    X +-95.6         Y +-87.7   Z 0..211.7       (repeats every 200 cm)
 #   top housing     X -105.6..107.4  Y +-107.9  Z -115.3..174.3  (origin on the output connection)
-#   bellow          X 0..100         Y +-99.4   Z -41.5..151.9   (the game's own, kept: belts join along X)
+# Both housings span Z -41..152 around their connection, so one housing add-on fits either end.
 # Texture bands (U): painted body, dark metal, the tier's light, light metal.
 PAINTED, DARK, LIT, GREY = 0.1, 0.35, 0.6, 0.9
-HX, HY = 106.0, 108.0                  # housing half sizes
-OY, OZ0, OZ1 = 93.0, -38.0, 150.0      # the opening through a housing along X: half width, floor, roof
-TX, TY = 95.6, 87.7                    # tube half sizes
+HX, HY = 108.0, 108.9                  # just outside a housing
+TX, TY = 96.6, 88.7                    # just outside a tube section
 
 
-def housing(faces, tier, z0, z1):
-    """A housing open along X at both ends (the game turns the lift to face the belt), floor z0, roof z1."""
-    box(faces, -HX, HX, -HY, HY, z0, OZ0, PAINTED)                         # floor block
-    box(faces, -HX, HX, -HY, HY, OZ1, z1, PAINTED)                         # roof block
+def housing(faces, tier):
     for side in (-1, 1):
-        box(faces, -HX, HX, *sorted((side * OY, side * HY)), OZ0, OZ1, PAINTED)   # side walls
-        box(faces, -HX + 12, HX - 12, *sorted((side * (OY - 2), side * OY)), OZ0, OZ1, DARK)  # inside lining
-        x = side * HX
-        xo = x + side * 4                                                  # rims stand 4 cm proud of each end
-        rim = (*sorted((x, xo)),)
-        box(faces, *rim, -HY, HY, OZ1, OZ1 + 14, DARK)                     # rim around the opening
-        box(faces, *rim, -HY, HY, OZ0 - 14, OZ0, DARK)
-        for wall in (-1, 1):
-            box(faces, *rim, *sorted((wall * OY, wall * HY)), OZ0, OZ1, DARK)
-        xl = xo + side * 0.6                                               # a light line inside the rim
-        for zl in (OZ1 + 4, OZ0 - 8):
-            box(faces, *sorted((xo, xl)), -OY - 6, OY + 6, zl, zl + 4, LIT)
-        for wall in (-1, 1):
-            box(faces, *sorted((xo, xl)), *sorted((wall * (OY + 2), wall * (OY + 6))), OZ0 - 8, OZ1 + 8, LIT)
-    box(faces, -HX + 6, HX - 6, -OY + 2, OY - 2, OZ0, OZ0 + 2, DARK)       # dark floor plate
-    for i in range(tier):                                                  # tier bands round the sides: 1, 2 or 3
-        z = OZ0 + 40 + i * 30
-        for side in (-1, 1):
-            box(faces, -HX + 14, HX - 14, *sorted((side * HY, side * (HY + 1))), z, z + 6, LIT)
-    if tier == 3:                                                          # Mk.3: light strips up the corners
+        y0, y1 = sorted((side * HY, side * (HY + 1.5)))
+        box(faces, -84, 84, y0, y1, -22, 20 + 24 * tier, DARK)                         # plate on each side face
+        yl = sorted((side * (HY + 1.5), side * (HY + 2.2)))
+        for i in range(tier):                                                            # 1, 2 or 3 light bars
+            box(faces, -76, 76, *yl, -10 + 24 * i, -4 + 24 * i, LIT)
+        for x in (-1, 1):                                                                # corner brackets at each end
+            for z, dz in ((-36, 1), (148, -1)):
+                box(faces, *sorted((x * HX, x * (HX + 1.5))), *sorted((side * 100, side * 72)), *sorted((z, z + dz * 5)), LIT)
+                box(faces, *sorted((x * HX, x * (HX + 1.5))), *sorted((side * 100, side * 95)), *sorted((z, z + dz * 26)), LIT)
+    if tier == 3:                                                                        # Mk.3: light up every corner
         for sx in (-1, 1):
             for sy in (-1, 1):
-                box(faces, *sorted((sx * (HX - 5), sx * (HX + 1))), *sorted((sy * (HY - 5), sy * (HY + 1))), z0 + 8, z1 - 8, LIT)
+                box(faces, *sorted((sx * (HX - 2), sx * (HX + 1.5))), *sorted((sy * (HY - 2), sy * (HY + 1.5))), -30, 140, LIT)
 
 
 def chevron(faces, y, z, w, h, t, side):
-    """An upward chevron (^) on the face at y, pointing up, centred on X = 0, made of two slanted bars."""
+    """An upward chevron (^) facing out from the face at y, made of two slanted bars."""
     for s in (-1, 1):
         pts = [(s * w, y, z), (s * (w - t), y, z), (0, y, z + h - t), (0, y, z + h)]
         if (s == 1) == (side == -1):
@@ -202,29 +189,22 @@ def chevron(faces, y, z, w, h, t, side):
 
 
 def tube(faces, tier):
-    box(faces, -TX + 22, TX - 22, -TY + 16, TY - 16, 0, 200, GREY)        # core
-    for sx in (-1, 1):                                                     # painted corner posts
-        for sy in (-1, 1):
-            box(faces, *sorted((sx * TX, sx * (TX - 26))), *sorted((sy * TY, sy * (TY - 24))), 0, 200, PAINTED)
-    for z in (0, 188):                                                     # dark collars at each joint
-        box(faces, -TX - 1.5, TX + 1.5, -TY - 1.5, TY + 1.5, z, z + 12, DARK)
-    box(faces, -TX + 26, TX - 26, -TY + 20, TY - 20, 200, 211, GREY)      # sleeve into the next piece
-    for side in (-1, 1):                                                   # front and back: dark panel, chevrons
-        y = side * (TY - 16)
-        box(faces, -38, 38, *sorted((y, y + side * 2)), 18, 182, DARK)
+    """One 200 cm stretch of tube add-ons; Hyperbelt.cpp repeats it up the lift."""
+    for side in (-1, 1):
+        y = side * TY
+        box(faces, -34, 34, *sorted((y, y + side * 1.5)), 24, 176, DARK)                # chevron plate, front and back
         for i in range(tier):
-            chevron(faces, y + side * 2.4, 40 + i * 48, 26, 30, 9, side)
-        if tier >= 2:                                                      # Mk.2+: light strips on the side faces
-            x = side * (TX - 22)
-            for yl in (-30, 26):
-                box(faces, *sorted((x, x + side * 1)), yl, yl + 4, 14, 186, LIT)
-    if tier == 3:                                                          # Mk.3: corner strips on every post
+            chevron(faces, y + side * 1.9, 100 - 24 * tier + 48 * i, 24, 28, 8, side)
+    if tier >= 2:                                                                        # Mk.2+: a lit collar at each joint
+        box(faces, -TX, TX, -TY, TY, 0, 8, DARK)
+        box(faces, -TX - 0.6, TX + 0.6, -TY - 0.6, TY + 0.6, 3, 5, LIT)
+    if tier == 3:                                                                        # Mk.3: light up every corner
         for sx in (-1, 1):
             for sy in (-1, 1):
-                box(faces, *sorted((sx * TX, sx * (TX + 1))), *sorted((sy * (TY - 14), sy * (TY - 10))), 14, 186, LIT)
+                box(faces, *sorted((sx * (TX - 2), sx * (TX + 1))), *sorted((sy * (TY - 2), sy * (TY + 1))), 10, 196, LIT)
 
 
-LIFT_PARTS = {"Bottom": lambda f, t: housing(f, t, -64.0, 225.0), "Mid": tube, "Top": lambda f, t: housing(f, t, -115.0, 174.0)}
+LIFT_PARTS = {"Housing": housing, "Tube": tube}
 
 
 def write_obj(path, faces):
@@ -240,17 +220,26 @@ def write_obj(path, faces):
             index += len(points)
 
 
+# A grey stand-in for the Mk.6, for the build menu icon only (the real one isn't on the build box).
+def stand_in(faces):
+    box(faces, -105, 105, -107, 107, -64, 225, PAINTED)
+    box(faces, -96, 96, -88, 88, 225, 585, GREY)
+    box(faces, -105, 105, -107, 107, 585, 874, PAINTED)
+    for z in (0, 640):
+        box(faces, -107, -105, -80, 80, z - 30, z + 140, DARK)                            # the openings
+
+
 def write_lift(tier):
     for part, build in LIFT_PARTS.items():
         faces = []
         build(faces, tier)
         write_obj(out / ("SM_Hyperlift%sMk%d.obj" % (part, tier)), faces)
-    # A whole short lift for the build menu icon (scripts/make-icons.py): bottom, two tube sections, top.
     faces = []
-    for part, z in (("Bottom", 0), ("Mid", 225), ("Mid", 425), ("Top", 740)):
+    stand_in(faces)
+    for part, z, scale in (("Housing", 0, 1), ("Tube", 225, 1.8), ("Housing", 700, 1)):
         piece = []
         LIFT_PARTS[part](piece, tier)
-        faces += [([(x, y, zz + z) for x, y, zz in points], u, n) for points, u, n in piece]
+        faces += [([(x, y, zz * scale + z) for x, y, zz in points], u, n) for points, u, n in piece]
     write_obj(out / ("SM_HyperliftIconMk%d.obj" % tier), faces)
 
     def texel(u):  # (rgb, paint alpha, metallic, roughness, emissive, paint mask)

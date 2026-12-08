@@ -128,10 +128,10 @@ for tier in TIERS:
         if unreal.get_default_object(descriptor.generated_class()).get_editor_property("mSmallIcon") != icon:
             raise RuntimeError(descriptor.get_name() + " did not keep its icon")
 
-# Lifts: each tier's own bottom housing, tube section and top housing (scripts/make-model.py), sized like the Mk.6's.
-# Hyperbelt.cpp gives each Hyperlift class a parts list with these. The material is the game's Mk.6 lift material
-# with our textures and the tier's light colour (Mk.1 cyan, Mk.2 amber, Mk.3 magenta), so it paints like vanilla.
-LIFT_GLOW = {1: (0.15, 2.1, 3.0), 2: (3.0, 1.2, 0.1), 3: (3.0, 0.15, 2.4)}
+# Lifts: the game's Mk.6 lift with each tier's add-ons (scripts/make-model.py) attached at runtime by Hyperbelt.cpp.
+# The material is the game's Mk.6 lift material with our textures and the tier's light colour (Mk.1 cyan, Mk.2 amber,
+# Mk.3 magenta). Kept at or below 1: brighter washed out to lavender in game (0.6.0).
+LIFT_GLOW = {1: (0.03, 0.65, 1.0), 2: (1.0, 0.38, 0.02), 3: (1.0, 0.02, 0.7)}
 lift_options = unreal.FbxImportUI()
 lift_options.import_mesh = True
 lift_options.import_as_skeletal = False
@@ -139,9 +139,9 @@ lift_options.mesh_type_to_import = unreal.FBXImportType.FBXIT_STATIC_MESH
 lift_options.import_materials = False
 lift_options.import_textures = False
 lift_options.static_mesh_import_data.combine_meshes = True
-lift_options.static_mesh_import_data.auto_generate_collision = True  # lifts block the player, as vanilla ones do
+lift_options.static_mesh_import_data.auto_generate_collision = False  # the Mk.6 underneath has collision
 lift_options.static_mesh_import_data.generate_lightmap_u_vs = False
-PARTS = ("Bottom", "Mid", "Top")
+PARTS = ("Housing", "Tube")
 tools.import_asset_tasks([import_task("SM_Hyperlift%sMk%d.obj" % (part, tier), lift_options, unreal.FbxFactory())
                           for tier in TIERS for part in PARTS]
                          + [import_task("T_Hyperlift_%s_Mk%d.png" % (kind, tier)) for tier in TIERS
@@ -172,7 +172,7 @@ for tier in TIERS:
     for part in PARTS:
         mesh = load("SM_Hyperlift%sMk%d" % (part, tier))
         extent = mesh.get_bounds().box_extent
-        if not (100 < extent.x < 115 or part == "Mid") or extent.z < 100:
+        if not 85 < max(extent.x, extent.y) < 115 or extent.z < 40:
             raise RuntimeError("SM_Hyperlift%sMk%d was imported with the wrong size or axes: %s" % (part, tier, extent))
         mesh.set_material(0, material)
         if not unreal.EditorAssetLibrary.save_loaded_asset(mesh):
