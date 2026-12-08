@@ -22,7 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 root = Path(__file__).resolve().parents[1]
 vanilla, out = root / "vanilla", root / "assets" / "derived"
-LIT = 0.6  # U of the light band in the lift texture (scripts/make-model.py, write_lift)
+LIT, BEZEL = 0.6, 0.35  # U of the light and dark metal bands in the lift texture (scripts/make-model.py, write_lift_textures)
 PROUD = 0.4  # how far added lights stand off the surface they sit on, cm
 PARTS = {"Bottom": "SM_ConveyorLift_Bottom_01", "Mid": "ConveyorLiftMid_Mk6_static_LOD0", "Top": "SM_ConveyorLift_Top_01"}
 TYPES = {5126: "f", 5125: "I", 5123: "H", 5121: "B"}
@@ -53,12 +53,13 @@ def read_glb(path):
     return positions, normals, uvs, [flat[i:i + 3] for i in range(0, len(flat), 3)]
 
 
-def box(faces, x0, x1, y0, y1, z0, z1):
-    """An axis-aligned light box; faces wound anticlockwise seen from outside, in OBJ space."""
+def box(faces, x0, x1, y0, y1, z0, z1, front):
+    """An axis-aligned light box; faces wound anticlockwise seen from outside, in OBJ space. Only the face whose
+    normal is front glows; the others are a dark metal bezel."""
     c = [(x, y, z) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)]
     for quad, n in (((0, 1, 3, 2), (-1, 0, 0)), ((4, 6, 7, 5), (1, 0, 0)), ((0, 4, 5, 1), (0, -1, 0)),
                     ((2, 3, 7, 6), (0, 1, 0)), ((0, 2, 6, 4), (0, 0, -1)), ((1, 5, 7, 3), (0, 0, 1))):
-        faces.append(([c[i] for i in quad], n))
+        faces.append(([c[i] for i in quad], n, n == front))
 
 
 def plate(faces, points, n):
@@ -66,7 +67,7 @@ def plate(faces, points, n):
     (ax, ay, az), (bx, by, bz), (cx, cy, cz) = points[:3]
     g = ((by - ay) * (cz - az) - (bz - az) * (cy - ay), (bz - az) * (cx - ax) - (bx - ax) * (cz - az),
          (bx - ax) * (cy - ay) - (by - ay) * (cx - ax))
-    faces.append((points if sum(i * j for i, j in zip(g, n)) > 0 else points[::-1], n))
+    faces.append((points if sum(i * j for i, j in zip(g, n)) > 0 else points[::-1], n, True))
 
 
 def chevron(faces, at, outward, z, w, h, leg, tip):
@@ -79,10 +80,10 @@ def chevron(faces, at, outward, z, w, h, leg, tip):
 def housing_lights(faces, tier, recess_z0, recess_z1):
     x = 100.0
     for side in (-1, 1):  # strips beside the opening
-        box(faces, x - 1, x + PROUD + 0.6, *sorted((side * 87.5, side * 91.5)), 0, 120)
+        box(faces, x - 1, x + PROUD + 0.6, *sorted((side * 87.5, side * 91.5)), 0, 120, (1, 0, 0))
     for i in range(tier):  # 1, 2 or 3 bars above it
         z = 143 + i * 6
-        box(faces, x - 1, x + PROUD + 0.6, -70, 70, z, z + 3)
+        box(faces, x - 1, x + PROUD + 0.6, -70, 70, z, z + 3, (1, 0, 0))
     # 1, 2 or 3 nested 45-degree chevrons at a fixed pitch, centred in the back panel's main recess.
     size, pitch = 20.0, 14.0
     bottom = (recess_z0 + recess_z1 - size - (tier - 1) * pitch) / 2
@@ -152,10 +153,10 @@ def tube_lights(faces, tier):
         strips = {1: [], 2: [(49.5, 55.5)], 3: [(46.5, 50.5), (54.5, 58.5)]}[tier]
         for y0, y1 in strips:
             for ys2 in (-1, 1):
-                box(faces, *sorted((side * 94.0, side * (94.8 + PROUD + 0.6))), *sorted((ys2 * y0, ys2 * y1)), 12, 188)
+                box(faces, *sorted((side * 94.0, side * (94.8 + PROUD + 0.6))), *sorted((ys2 * y0, ys2 * y1)), 12, 188, (side, 0, 0))
         if tier == 3:  # Mk.3: and along the front and back ridges
             for xs in (-1, 1):
-                box(faces, *sorted((xs * 59.0, xs * 64.0)), *sorted((side * 84.2, side * (85.0 + PROUD + 0.6))), 12, 188)
+                box(faces, *sorted((xs * 59.0, xs * 64.0)), *sorted((side * 84.2, side * (85.0 + PROUD + 0.6))), 12, 188, (0, side, 0))
 
 
 # Back panel recesses between the raised slats, probed: bottom housing z 35..109, top housing z -1..77.
@@ -178,13 +179,13 @@ def write(path, part, tier):
     # glTF to these OBJ axes, (x, y, z) -> (x, -z, y), is a rotation, so glTF's winding carries over unchanged.
     lines += ["f %d/%d/%d %d/%d/%d %d/%d/%d\n" % tuple(i + 1 for v in (a, b, c) for i in (v, v, v)) for a, b, c in tris]
     count, normal_count = len(positions), len(normals)
-    lines.append("vt %.4f 0.5\n" % LIT)
+    lines += ["vt %.4f 0.5\n" % LIT, "vt %.4f 0.5\n" % BEZEL]
     lines.append("usemtl Light\n")
-    for points, n in lights:  # lights are written straight in OBJ space: all are mirror-symmetric in Y
+    for points, n, glows in lights:  # lights are written straight in OBJ space: all are mirror-symmetric in Y
         lines += ["v %.4f %.4f %.4f\n" % p for p in points]
         lines.append("vn %d %d %d\n" % n)
         normal_count += 1
-        lines.append("f " + " ".join("%d/%d/%d" % (count + k + 1, len(uvs) + 1, normal_count) for k in range(len(points))) + "\n")
+        lines.append("f " + " ".join("%d/%d/%d" % (count + k + 1, len(uvs) + (1 if glows else 2), normal_count) for k in range(len(points))) + "\n")
         count += len(points)
     path.write_text("".join(lines))
     return len(tris), len(lights)

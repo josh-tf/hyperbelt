@@ -1,8 +1,8 @@
 """Renders the build menu icons, the mod icon and preview images from the generated models. Needs numpy and Pillow
 (uv run --with numpy --with pillow scripts/make-icons.py).
 
-A small software rasteriser, because the build box has no GPU or Blender. Lighting is flat and nothing
-glows, so previews only show shape, pattern and colour. Run scripts/make-model.py and scripts/make-lift.py first.
+A small software rasteriser, because the build box has no GPU or Blender. Lighting is flat and lights are drawn
+at full brightness without bloom, so previews only show shape, pattern and colour. Run scripts/make-model.py and scripts/make-lift.py first.
 Usage: make-icons.py [--previews]   (icons go to assets/icons and Hyperbelt/Resources, previews to preview/)
 """
 import importlib.util
@@ -79,7 +79,7 @@ def load_lift_part(part, tier):
     glb, texture = {"Bottom": ("SM_ConveyorLift_Bottom_01.glb", "TX_ConveyorLift_Albedo"),
                     "Mid": ("ConveyorLiftMid_Mk6_static_LOD0.glb", "TX_ConveyorLift_Mk6_BC"),
                     "Top": ("SM_ConveyorLift_Top_01.glb", "TX_ConveyorLift_Albedo")}[part]
-    v, vt, tris, material = [], [], {"Vanilla": [], "Light": []}, None
+    v, vt, tris, material = [], [], {"Vanilla": [], "Light": [], "Bezel": []}, None
     for line in open(assets / "derived" / ("SM_Hyperlift%sMk%d.obj" % (part, tier))):
         p = line.split()
         if p[:1] == ["v"]:
@@ -90,17 +90,21 @@ def load_lift_part(part, tier):
             material = p[1]
         elif p[:1] == ["f"]:
             q = [int(x.split("/")[0]) - 1 for x in p[1:]]
-            tris[material] += [(q[0], q[i], q[i + 1]) for i in range(1, len(q) - 1)]
+            # The last UV marks a light's dark bezel faces (scripts/make-lift.py).
+            kind = "Bezel" if material == "Light" and int(p[1].split("/")[1]) == len(vt) else material
+            tris[kind] += [(q[0], q[i], q[i + 1]) for i in range(1, len(q) - 1)]
     v = np.array(v)
     uv = np.zeros((len(v), 2))
-    uv[:len(vt) - 1] = vt[:-1]  # the game's vertices share their index with their UV; the last UV is the lights'
+    uv[:len(vt) - 2] = vt[:-2]  # the game's vertices share their index with their UV; the last two are the lights'
     base = stock_texture(glb, texture)
     # The game's own lights (the tube's centre stripe) are the vertices its material reads as red.
     red = vertex_red(glb)
     glowing = [t for t in tris["Vanilla"] if all(i < len(red) and red[i] for i in t)]
     plain = [t for t in tris["Vanilla"] if not all(i < len(red) and red[i] for i in t)]
-    return [(v, uv, plain, base, np.zeros_like(base)), (v, uv, glowing, *glow(STOCK_GLOW)),
-            (v, uv, tris["Light"], *glow(TIER_LIGHTS[tier - 1]))]
+    # In game the stock lights take the tier's colour too (scripts/make-assets.py, LIFT_GLOW).
+    bezel = np.array([[[24 / 255, 25 / 255, 28 / 255, 1]]], np.float32), np.array([[[1, 0.47, 0, 1]]], np.float32)
+    return [(v, uv, plain, base, np.zeros_like(base)), (v, uv, glowing, *glow(TIER_LIGHTS[tier - 1])),
+            (v, uv, tris["Light"], *glow(TIER_LIGHTS[tier - 1])), (v, uv, tris["Bezel"], *bezel)]
 
 
 def glow(rgb):
@@ -152,7 +156,6 @@ def load_connector():
 
 
 TIER_LIGHTS = [(40, 215, 255), (255, 170, 30), (255, 50, 200)]  # scripts/make-model.py TIER_COLOURS
-STOCK_GLOW = (255, 140, 40)  # the Mk.6 lift's own orange lights
 FLAT = np.eye(3)
 TIERS = {tier: load_tier(tier) for tier in (1, 2, 3)}
 CONNECTOR = load_connector()
@@ -205,7 +208,11 @@ def render(objects, eye, target, fov, w, h, background=None, paint=(1.0, 0.42, 0
                 albedo = np.where(texel[..., 3:4] < 0.5, albedo * np.array(paint), albedo)
                 facing = max(np.dot(n, light), 0)
                 shine = mask[..., 0:1] * (1 - mask[..., 1:2]) * 0.12 * facing ** 6
-                shaded = albedo * (0.30 + 0.75 * facing) + shine + albedo * mask[..., 2:3] * 1.6
+                # Lights are unshaded and as bright as their hue allows, so amber stays amber instead of clipping
+                # to yellow.
+                emit = mask[..., 2:3]
+                shaded = (albedo * (0.30 + 0.75 * facing) + shine) * (1 - emit) \
+                    + albedo / np.maximum(albedo.max(-1, keepdims=True), 1e-6) * emit
                 colour[y0:y1 + 1, x0:x1 + 1][hit] = shaded[hit]
                 alpha[y0:y1 + 1, x0:x1 + 1][hit] = 1
                 depth[y0:y1 + 1, x0:x1 + 1][hit] = z[hit]

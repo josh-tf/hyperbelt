@@ -112,25 +112,62 @@ def lit(tier, across, v):
 
 def belt_finish(tier, v):
     """The moving surface under the lights: (rgb, metallic, roughness)."""
-    if tier == 1:
-        return (14, 15, 18), 0, 205                       # matte rubber
+    if tier == 1:                                         # matte rubber with a raised grip rib every 6 cm
+        return ((24, 25, 29), 0, 185) if (v * 32) % 1.0 < 0.22 else ((14, 15, 18), 0, 205)
     if tier == 2:                                         # brushed metal plates, eight per segment
         return ((16, 16, 18), 255, 180) if (v * 8) % 1.0 < 0.05 else ((62, 64, 70), 255, 105)
-    return (16, 16, 22), 255, 40                          # glossy dark metal
+    return ((9, 9, 13), 255, 70) if (v * 16) % 1.0 < 0.04 else ((16, 16, 22), 255, 40)  # glossy plates, fine seams
+
+
+def near(u, v, u0, step, ru=0.006, rv=0.008):
+    """Whether (u, v) is on a bolt head at U u0, one every step of V (offset half a step so they tile)."""
+    dv = (v / step + 0.5) % 1.0 - 0.5
+    return ((u - u0) / ru) ** 2 + (dv * step / rv) ** 2 < 1
 
 
 def surface(tier, u, v):
     """Returns (rgb, paint alpha, metallic, roughness, emissive) for a texel."""
     if u < 0.21:
+        if near(u, v, 0.07, 0.25) or near(u, v, 0.16, 0.25):
+            return (170, 172, 176), 255, 255, 80, 0       # bolt heads, bare metal
+        if (v * 4) % 1.0 < 0.008:
+            return (120, 120, 120), 96, 255, 150, 0       # panel seam every 50 cm
+        if u < 0.036 or 0.194 < u:
+            return (150, 152, 158), 255, 255, 75, 0       # paint worn off the rail edges
         return (205, 205, 205), 96, 255, 110, 0           # painted rails
     if u < 0.27:
         return TIER_COLOURS[tier - 1], 255, 0, 128, 255   # light strips on the frame
     if u < 0.5:
+        if near(u, v, 0.30, 0.125) or near(u, v, 0.44, 0.125):
+            return (70, 72, 78), 255, 255, 85, 0          # rivets
+        if (v * 2) % 1.0 < 0.006:
+            return (14, 15, 17), 255, 255, 160, 0         # body seam every metre
         return (30, 32, 36), 255, 255, 115, 0             # dark metal body and ribs
-    if lit(tier, abs((u - 0.5) * 2 - 0.5), v):
+    across = abs((u - 0.5) * 2 - 0.5)
+    if lit(tier, across, v):
         return TIER_COLOURS[tier - 1], 255, 0, 128, 255
     rgb, metallic, roughness = belt_finish(tier, v)
+    if across > 0.46:                                     # in the rails' shadow at the belt's edges
+        rgb = tuple(int(c * (0.45 + (0.5 - across) * 13.75)) for c in rgb)
     return rgb, 255, metallic, roughness, 0
+
+
+def belt_textures(tier, size=512, ss=3):
+    """BaseColour (rgb, paint alpha) and Relf (metallic, roughness, emissive, AO) rows, each texel the mean of ss x ss
+    samples so pattern edges are smooth. Paint alpha is taken from the texel centre: a blend would read as half paint."""
+    colour, masks = [], []
+    for y in range(size):
+        crow, mrow = [], []
+        for x in range(size):
+            samples = [surface(tier, (x + (i + 0.5) / ss) / size, (y + (j + 0.5) / ss) / size)
+                       for i in range(ss) for j in range(ss)]
+            mean = [round(sum(s[k][c] if k == 0 else s[k] for s in samples) / len(samples)) for k, c in
+                    ((0, 0), (0, 1), (0, 2), (2, 0), (3, 0), (4, 0))]
+            crow.append((*mean[:3], surface(tier, (x + 0.5) / size, (y + 0.5) / size)[1]))
+            mrow.append((*mean[3:], 255))
+        colour.append(crow)
+        masks.append(mrow)
+    return colour, masks
 
 
 # The Hyperlift's added lights (scripts/make-lift.py adds them to the game's Mk.6 parts) use a 16 px texture whose
@@ -157,5 +194,6 @@ if __name__ == "__main__":
         write_lift_textures(tier)
     png(out / "T_Hyperlift_N.png", lambda u, v: (128, 128, 255, 255), size=16)
     for tier in PROFILES:
-        png(out / ("T_Hyperbelt_BC_Mk%d.png" % tier), lambda u, v: (*surface(tier, u, v)[0], surface(tier, u, v)[1]))
-        png(out / ("T_Hyperbelt_MREO_Mk%d.png" % tier), lambda u, v: (*surface(tier, u, v)[2:5], 255))
+        colour, masks = belt_textures(tier)
+        png(out / ("T_Hyperbelt_BC_Mk%d.png" % tier), lambda u, v: colour[int(v * 512)][int(u * 512)])
+        png(out / ("T_Hyperbelt_MREO_Mk%d.png" % tier), lambda u, v: masks[int(v * 512)][int(u * 512)])
