@@ -46,6 +46,10 @@ Built for Satisfactory 1.2.6 (CL520140) with SML 3.12.1. Windows client; use the
 
 **[How it works](https://github.com/josh-tf/hyperbelt/wiki/How-it-works)** · [Source](https://github.com/josh-tf/hyperbelt) · [Report a problem](https://github.com/josh-tf/hyperbelt/issues)
 
+## See also
+
+**[Teleport Logistics](https://ficsit.app/mod/TeleportLogistics)** ([GitHub](https://github.com/josh-tf/teleport-logistics)): send items and fluids between distant factories over named routes, and travel between your outposts.
+
 ## Credits
 
 Belt and lift models are the game's own Mk.6 parts with per-tier lights. Satisfactory and FICSIT belong to Coffee Stain; this is an unofficial mod.

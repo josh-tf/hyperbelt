@@ -26,6 +26,10 @@ Each tier's slider runs from 1,200 to 120,000 items a minute, and the save keeps
 
 Use the same mod version on host and clients, and keep a backup of saves you test with.
 
+## See also
+
+**[Teleport Logistics](https://ficsit.app/mod/TeleportLogistics)** ([GitHub](https://github.com/josh-tf/teleport-logistics)): send items and fluids between distant factories over named routes, and travel between your outposts.
+
 ## Development
 
 ```sh
