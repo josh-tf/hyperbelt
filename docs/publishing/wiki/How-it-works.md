@@ -1,0 +1,31 @@
+# How it works
+
+## Why fast belts usually break
+
+Satisfactory spaces items 120 cm apart on a belt, so a belt's speed in items a minute is fixed by how far it moves each frame. The game moves belt items once per factory tick, and its belt code expects an item to move only a fraction of a slot per tick. A vanilla Mk.6 at 60 fps moves items about 40 cm per tick.
+
+Raise a belt's speed far enough and an item can jump a whole slot, or a whole short belt, in one tick. The game's belt code doesn't expect that, so items go missing or the belt jams. The building at the end of a belt also takes at most one item per tick, so even a belt that moves items fast enough can't hand them over fast enough.
+
+## What Hyperbelt does
+
+Hyperbelt keeps every step in the range the game expects. Each frame, on the host:
+
+1. The rest of the factory ticks exactly as it does in vanilla.
+2. Right after, each fast belt chain is stepped several times in small rounds, using the game's own belt code. Each round moves items no further than a vanilla Mk.6 would.
+3. After each round, the buildings on that chain's ends (machines, splitters, mergers, storage) take their next item.
+
+How many rounds a chain gets depends on its speed and the frame time. A belt at 2,400 a minute or slower gets no extra rounds and runs exactly as vanilla.
+
+## What it costs
+
+The extra work is per fast belt chain, not per factory. A save with three 30,000-a-minute belts costs the same whether the rest of the factory is ten machines or ten thousand. The faster a belt runs, the more rounds it needs: 120,000 a minute takes about four times the work of 30,000.
+
+A chain's rounds are capped, so at very low frame rates (a 120,000 belt below about 15 fps) the belt delivers a little less than its setting rather than slowing the game further.
+
+## Multiplayer
+
+All of this runs on the host. Use the same mod version on the host and every client.
+
+## Mod compatibility
+
+Modded buildings on the end of a Hyperbelt work if they take items the way vanilla buildings do. A building that grabs from its belt in its own tick takes one item per frame, the same as on a vanilla belt.
