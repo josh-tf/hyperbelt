@@ -189,6 +189,10 @@ uint8 *CurrentSubStep = nullptr, *CurrentSubStepMax = nullptr;
 int32 PassChains = 0, PassSinks = 0, PassRounds = 0;
 uint64 PassCycles = 0;
 uint32 PassFrames = 0;
+// Belt time a capped frame could not step (seconds), made up by later frames' spare rounds. Game thread only.
+float Carry = 0.f;
+constexpr int32 MaxRounds = 64;
+constexpr float MaxCarry = 0.5f; // ponytail: past half a second behind (fps stuck below the cap), belts deliver less
 
 // Lets the pass call a building's input pull, which the game keeps protected. Adds nothing to the base class.
 struct FFactoryInput : AFGBuildableFactory
@@ -244,7 +248,7 @@ void ChainTick(TCallScope<void (*)(AFGConveyorChainActor *, float)> &Scope, AFGC
     }
     // Clients (moving items for display) and the fast pass at very low fps: never move an item more than
     // MaxStepDistance per call, which is where the game's chain starts losing items.
-    const int32 Steps = FMath::Clamp(FMath::CeilToInt32(Speed * DeltaTime / MaxStepDistance), 1, 64);
+    const int32 Steps = FMath::Clamp(FMath::CeilToInt32(Speed * DeltaTime / MaxStepDistance), 1, MaxRounds);
     if (Steps == 1)
         return;
     // Calling the scope runs the game's original tick and marks it done, so it is not run again.
@@ -261,7 +265,10 @@ void FastPass(AFGBuildableSubsystem *, float DeltaTime, ELevelTick TickType)
         Swap(Chains, PendingChains);
     }
     if (Chains.IsEmpty() || TickType == LEVELTICK_ViewportsOnly) // the game skips its factory tick for ViewportsOnly too
+    {
+        Carry = 0.f;
         return;
+    }
     const uint64 Start = FPlatformTime::Cycles64();
     // The same clamp the game applies to its own factory tick, so belts stay in step with the machines.
     const UFGFactoryTickSettings *Settings = GetDefault<UFGFactoryTickSettings>();
@@ -283,9 +290,13 @@ void FastPass(AFGBuildableSubsystem *, float DeltaTime, ELevelTick TickType)
     float Seen = FastestSeen.load(std::memory_order_relaxed);
     while (Fastest > Seen && !FastestSeen.compare_exchange_weak(Seen, Fastest, std::memory_order_relaxed)) {}
 
-    // ponytail: capped at 64 rounds; below about 15 fps a 120k belt delivers less rather than costing more.
-    const int32 Rounds = FMath::Clamp(FMath::CeilToInt32(Fastest * DeltaTime / MaxStepDistance), 1, 64);
-    const float Step = DeltaTime / Rounds;
+    // At most MaxRounds rounds of at most MaxStepDistance each. A frame that needs more (a 120k belt below about
+    // 37 fps, a hitch) steps what it can and carries the rest, so throughput averages out at the setting.
+    const float Budget = DeltaTime + Carry;
+    const int32 Rounds = FMath::Clamp(FMath::CeilToInt32(Fastest * Budget / MaxStepDistance), 1, MaxRounds);
+    const float Simulated = FMath::Min(Budget, Rounds * MaxStepDistance / FMath::Max(Fastest, 1.f));
+    Carry = FMath::Min(Budget - Simulated, MaxCarry);
+    const float Step = Simulated / Rounds;
     const uint8 SavedStep = CurrentSubStep ? *CurrentSubStep : 0, SavedMax = CurrentSubStepMax ? *CurrentSubStepMax : 0;
     bInFastPass = true;
     for (int32 Round = 0; Round < Rounds; ++Round)

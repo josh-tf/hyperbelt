@@ -20,7 +20,7 @@ How many rounds a chain gets depends on its speed and the frame time. A belt at 
 
 The extra work is per fast belt chain, not per factory. A save with three 30,000-a-minute belts costs the same whether the rest of the factory is ten machines or ten thousand. The faster a belt runs, the more rounds it needs: 120,000 a minute takes about four times the work of 30,000.
 
-A chain's rounds are capped, so at very low frame rates (a 120,000 belt below about 15 fps) the belt delivers a little less than its setting rather than slowing the game further.
+Rounds are capped at 64 a frame. A frame that needs more (a 120,000 belt below about 37 fps, or a hitch) steps what it can, and the next frames make up the rest, so throughput still averages out at the setting. Only if the game stays that slow for long does the belt deliver less, rather than slowing the game further.
 
 ## Multiplayer
 
