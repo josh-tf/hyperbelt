@@ -4,6 +4,8 @@
 
 Three new tiers of conveyor belt and lift, built on the game's Mk.6 with their own lights. You set how fast each tier runs in every save, from 1,200 up to 120,000 items a minute, and nothing gets lost on the way.
 
+<a target="_blank" href="https://i.imgur.com/K642xSQ.jpeg"><img alt="A Hyperbelt Mk.3 loop running at 120,000 items a minute" src="https://i.imgur.com/K642xSQ.jpeg" width="860"></a>
+
 ## What you get
 
 - **Hyperbelt Mk.1 to Mk.3:** belts that default to 2,400, 10,000 and 30,000 items a minute.
