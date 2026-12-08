@@ -31,7 +31,8 @@ for tier in TIERS:
         blueprint("Recipe_%sMk%d" % (part, tier), unreal.load_class(None, "/Script/Hyperbelt.HyperbeltRecipe"))
     blueprint("Research_HyperbeltMk%d" % tier, unreal.load_class(None, "/Script/Hyperbelt.HyperbeltSchematic"))
 
-# The belt's own model (scripts/make-model.py writes the sources into assets/).
+# The belt and lift models: the game's Mk.6 ones with our lights (scripts/make-lift.py writes them into
+# assets/derived), and the small textures for those lights (scripts/make-model.py).
 from pathlib import Path
 
 assets = Path(__file__).resolve().parents[1] / "assets"
@@ -58,7 +59,8 @@ options.import_textures = False
 options.static_mesh_import_data.combine_meshes = True
 options.static_mesh_import_data.auto_generate_collision = False  # the belt has its own collision proxy
 options.static_mesh_import_data.generate_lightmap_u_vs = False
-tools.import_asset_tasks([import_task("SM_HyperbeltMk%d.obj" % tier, options, unreal.FbxFactory()) for tier in TIERS]
+options.static_mesh_import_data.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
+tools.import_asset_tasks([import_task("derived/SM_HyperbeltMk%d.obj" % tier, options, unreal.FbxFactory()) for tier in TIERS]
                          + [import_task("T_Hyperbelt_%s_Mk%d.png" % (kind, tier)) for tier in TIERS for kind in ("BC", "MREO")]
                          + [import_task("icons/Icon_%sMk%d.png" % (part, tier), destination="/Hyperbelt/Icons")
                             for tier in TIERS for part in ("Hyperbelt", "Hyperlift")]
@@ -83,6 +85,11 @@ def ui_icon(name):
 
 L = unreal.MaterialEditingLibrary
 parent = unreal.EditorAssetLibrary.load_asset("/Game/FactoryGame/MasterMaterials/MM_ConveyorBelt")
+# The game's Mk.6 belt materials, recoloured per tier: the frame's light slot and the translucent power strip (whose
+# BeltColor, Param and Param_1 are its main, highlight and deep colours; the game's are blue).
+BELT_FRAME = base + "ConveyorBeltMk6/Material/MI_ConveyorBelt_Mk6_01"
+BELT_STRIP = base + "ConveyorBeltMk6/Material/MI_ConveyorBelt_PowerStrip_MK6_01"
+LIFT_GLOW = {1: (0.03, 0.65, 1.0), 2: (1.0, 0.38, 0.02), 3: (1.0, 0.02, 0.7)}  # linear; the sRGB tier colours
 for tier in TIERS:
     tier_mesh, masks = load("SM_HyperbeltMk%d" % tier), load("T_Hyperbelt_MREO_Mk%d" % tier)
     bounds = tier_mesh.get_bounds()
@@ -104,7 +111,26 @@ for tier in TIERS:
     L.set_material_instance_vector_parameter_value(material, "ConveyorSpeed", unreal.LinearColor(0.0, -0.5 * tier, 0.0, 1.0))
     L.update_material_instance(material)
     unreal.EditorAssetLibrary.save_loaded_asset(material)
-    tier_mesh.set_material(0, material)
+    glow = LIFT_GLOW[tier]
+    frame = tools.create_asset("MI_HyperbeltFrameMk%d" % tier, "/Hyperbelt", unreal.MaterialInstanceConstant,
+                               unreal.MaterialInstanceConstantFactoryNew())
+    L.set_material_instance_parent(frame, unreal.EditorAssetLibrary.load_asset(BELT_FRAME))
+    L.set_material_instance_vector_parameter_value(frame, "EmissiveColour", unreal.LinearColor(*glow, 1.0))
+    strip = tools.create_asset("MI_HyperbeltStripMk%d" % tier, "/Hyperbelt", unreal.MaterialInstanceConstant,
+                               unreal.MaterialInstanceConstantFactoryNew())
+    L.set_material_instance_parent(strip, unreal.EditorAssetLibrary.load_asset(BELT_STRIP))
+    for name, colour in (("BeltColor", glow), ("Param", [0.5 + c / 2 for c in glow]), ("Param_1", [c * 0.42 for c in glow])):
+        L.set_material_instance_vector_parameter_value(strip, name, unreal.LinearColor(*colour, 1.0))
+    for instance in (frame, strip):
+        L.update_material_instance(instance)
+        if not unreal.EditorAssetLibrary.save_loaded_asset(instance):
+            raise RuntimeError("Could not save " + instance.get_name())
+    slots = {"Belt": frame, "Strip": strip, "Light": material}
+    names = [str(slot.material_slot_name) for slot in tier_mesh.static_materials]
+    if sorted(n.split("_")[0] for n in names) != sorted(slots):
+        raise RuntimeError("SM_HyperbeltMk%d has material slots %s, expected %s" % (tier, names, sorted(slots)))
+    for index, name in enumerate(names):
+        tier_mesh.set_material(index, slots[name.split("_")[0]])
     unreal.EditorAssetLibrary.save_loaded_asset(tier_mesh)
 
     belt = unreal.EditorAssetLibrary.load_asset("/Hyperbelt/Build_HyperbeltMk%d" % tier)
@@ -132,7 +158,6 @@ for tier in TIERS:
 # (scripts/make-lift.py, into assets/derived). Hyperbelt.cpp gives each Hyperlift class a parts list with these.
 # Two materials per part: "Vanilla" is the game's own lift material with its glow in the tier colour, "Light" is ours
 # (the game's lift material with our 16 px textures). Glow kept at or below 1: brighter washed out to lavender (0.6.0).
-LIFT_GLOW = {1: (0.03, 0.65, 1.0), 2: (1.0, 0.38, 0.02), 3: (1.0, 0.02, 0.7)}
 VANILLA_LIFT = {"Bottom": "ConveyorLiftMk1/Material/MI_ConveyorLift", "Mid": "ConveyorLiftMk6/Material/MI_ConveyorLiftMid_Mk6",
                 "Top": "ConveyorLiftMk1/Material/MI_ConveyorLift"}
 lift_options = unreal.FbxImportUI()

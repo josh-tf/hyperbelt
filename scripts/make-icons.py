@@ -41,19 +41,60 @@ def save_png(path, image):  # image: float RGBA 0..1
                      + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
-def load_tier(tier, part="Hyperbelt"):
-    v, vt, tris = [], [], []
-    for line in open(assets / ("SM_%sMk%d.obj" % (part, tier))):
+def load_obj(name):
+    """A model from scripts/make-lift.py: positions, per-vertex UVs and triangles per material, with the lights' dark
+    bezel faces (the last UV) as "Bezel"."""
+    v, vt, tris, material = [], [], {}, None
+    for line in open(assets / "derived" / name):
         p = line.split()
         if p[:1] == ["v"]:
             v.append([float(x) for x in p[1:]])
         elif p[:1] == ["vt"]:
             vt.append([float(x) for x in p[1:]])
+        elif p[:1] == ["usemtl"]:
+            material = p[1]
         elif p[:1] == ["f"]:
             q = [int(x.split("/")[0]) - 1 for x in p[1:]]
-            tris += [(q[0], q[i], q[i + 1]) for i in range(1, len(q) - 1)]
-    return (np.array(v), np.array(vt), tris, load_png(assets / ("T_%s_BC_Mk%d.png" % (part, tier))),
-            load_png(assets / ("T_%s_MREO_Mk%d.png" % (part, tier))))
+            kind = "Bezel" if material == "Light" and int(p[1].split("/")[1]) == len(vt) else material
+            tris.setdefault(kind, []).extend((q[0], q[i], q[i + 1]) for i in range(1, len(q) - 1))
+    v = np.array(v)
+    uv = np.zeros((len(v), 2))
+    uv[:len(vt) - 2] = vt[:-2]  # the game's vertices share their index with their UV; the last two are the lights'
+    return v, uv, tris
+
+
+def vanilla_png(name):
+    from PIL import Image
+    return np.asarray(Image.open(root / "vanilla" / "textures" / (name + ".png")).convert("RGBA"), np.float32) / 255
+
+
+BEZEL = np.array([[[24 / 255, 25 / 255, 28 / 255, 1]]], np.float32), np.array([[[1, 0.47, 0, 1]]], np.float32)
+
+
+def load_belt(tier):
+    """A Hyperbelt segment: the game's Mk.6 belt (its textures, vanilla/textures) with the light slot and the power
+    strip in the tier's colour, and our lights."""
+    v, uv, tris = load_obj("SM_HyperbeltMk%d.obj" % tier)
+    base, masks = vanilla_png("TX_ConveyorBelt_MK6_BC"), vanilla_png("TX_ConveyorBelt_MK6_Refl")
+    base = base.copy()
+    lit = masks[..., 2] > 0.5
+    base[lit, :3] = np.array(TIER_LIGHTS[tier - 1]) / 255  # the game multiplies the slot by EmissiveColour
+    # The strip is translucent and glows; drawn opaque here, as in the game's icon: near white by the rails, deepening
+    # to the tier colour mid-belt, streaked along the belt by the game's NoiseStorm (which its material pans).
+    # U is how far across the belt a vertex is, V how far along.
+    strip_tris = tris.get("Strip", [])
+    uv = uv.copy()
+    for i in {i for t in strip_tris for i in t}:
+        uv[i] = min(abs(v[i, 1]) / 79.1, 1), v[i, 0] / 200
+    across = np.linspace(0, 1, 128)[None, :, None]
+    colour = np.array(TIER_LIGHTS[tier - 1]) / 255
+    noise = np.repeat(vanilla_png("NoiseStorm")[:64, ::4, :1], 4, axis=0)  # stretched 16:1 into streaks along the belt
+    streaks = 1 + 0.35 * (noise - noise.mean())
+    strip = np.dstack([np.clip((colour + (1 - colour) * (0.3 + 0.6 * across ** 2)) * streaks, 0, 1), np.ones((256, 128, 1))])
+    strip_masks = np.zeros((256, 128, 4), np.float32)
+    strip_masks[..., 1:3] = 0.2, 0.65  # smooth, and only partly self-lit so the light still shapes it
+    return [(v, uv, tris.get("Belt", []), base, masks), (v, uv, strip_tris, strip.astype(np.float32), strip_masks),
+            (v, uv, tris.get("Light", []), *glow(TIER_LIGHTS[tier - 1])), (v, uv, tris.get("Bezel", []), *BEZEL)]
 
 
 def stock_texture(glb, name):
@@ -79,32 +120,15 @@ def load_lift_part(part, tier):
     glb, texture = {"Bottom": ("SM_ConveyorLift_Bottom_01.glb", "TX_ConveyorLift_Albedo"),
                     "Mid": ("ConveyorLiftMid_Mk6_static_LOD0.glb", "TX_ConveyorLift_Mk6_BC"),
                     "Top": ("SM_ConveyorLift_Top_01.glb", "TX_ConveyorLift_Albedo")}[part]
-    v, vt, tris, material = [], [], {"Vanilla": [], "Light": [], "Bezel": []}, None
-    for line in open(assets / "derived" / ("SM_Hyperlift%sMk%d.obj" % (part, tier))):
-        p = line.split()
-        if p[:1] == ["v"]:
-            v.append([float(x) for x in p[1:]])
-        elif p[:1] == ["vt"]:
-            vt.append([float(x) for x in p[1:]])
-        elif p[:1] == ["usemtl"]:
-            material = p[1]
-        elif p[:1] == ["f"]:
-            q = [int(x.split("/")[0]) - 1 for x in p[1:]]
-            # The last UV marks a light's dark bezel faces (scripts/make-lift.py).
-            kind = "Bezel" if material == "Light" and int(p[1].split("/")[1]) == len(vt) else material
-            tris[kind] += [(q[0], q[i], q[i + 1]) for i in range(1, len(q) - 1)]
-    v = np.array(v)
-    uv = np.zeros((len(v), 2))
-    uv[:len(vt) - 2] = vt[:-2]  # the game's vertices share their index with their UV; the last two are the lights'
+    v, uv, tris = load_obj("SM_Hyperlift%sMk%d.obj" % (part, tier))
     base = stock_texture(glb, texture)
     # The game's own lights (the tube's centre stripe) are the vertices its material reads as red.
     red = vertex_red(glb)
-    glowing = [t for t in tris["Vanilla"] if all(i < len(red) and red[i] for i in t)]
-    plain = [t for t in tris["Vanilla"] if not all(i < len(red) and red[i] for i in t)]
+    glowing = [t for t in tris.get("Vanilla", []) if all(i < len(red) and red[i] for i in t)]
+    plain = [t for t in tris.get("Vanilla", []) if not all(i < len(red) and red[i] for i in t)]
     # In game the stock lights take the tier's colour too (scripts/make-assets.py, LIFT_GLOW).
-    bezel = np.array([[[24 / 255, 25 / 255, 28 / 255, 1]]], np.float32), np.array([[[1, 0.47, 0, 1]]], np.float32)
     return [(v, uv, plain, base, np.zeros_like(base)), (v, uv, glowing, *glow(TIER_LIGHTS[tier - 1])),
-            (v, uv, tris["Light"], *glow(TIER_LIGHTS[tier - 1])), (v, uv, tris["Bezel"], *bezel)]
+            (v, uv, tris.get("Light", []), *glow(TIER_LIGHTS[tier - 1])), (v, uv, tris.get("Bezel", []), *BEZEL)]
 
 
 def glow(rgb):
@@ -157,7 +181,7 @@ def load_connector():
 
 TIER_LIGHTS = [(40, 215, 255), (255, 170, 30), (255, 50, 200)]  # scripts/make-model.py TIER_COLOURS
 FLAT = np.eye(3)
-TIERS = {tier: load_tier(tier) for tier in (1, 2, 3)}
+TIERS = {tier: load_belt(tier) for tier in (1, 2, 3)}
 CONNECTOR = load_connector()
 LIFTS = {tier: load_lift(tier) for tier in TIERS}
 
@@ -175,7 +199,7 @@ def render(objects, eye, target, fov, w, h, background=None, paint=(1.0, 0.42, 0
     light = np.array([0.35, -0.45, 0.82]) / np.linalg.norm([0.35, -0.45, 0.82])
     for tier, rotation, offset, segments in objects:
         for verts, uv, tris, base, masks, segment in (
-                [(*TIERS[tier], i) for i in range(segments)] if isinstance(tier, int) else [(*m, 0) for m in LIFTS[tier[1]]]):
+                [(*m, i) for m in TIERS[tier] for i in range(segments)] if isinstance(tier, int) else [(*m, 0) for m in LIFTS[tier[1]]]):
             th, tw = base.shape[:2]
             P = (verts + [200 * segment, 0, 0]) @ rotation.T + offset
             C = (P - eye) @ camera
@@ -226,8 +250,9 @@ def render(objects, eye, target, fov, w, h, background=None, paint=(1.0, 0.42, 0
 
 
 icons = assets / "icons"
-# Same framing as the game's belt icons: one short piece seen from a front corner, with a margin around it.
-CORNER = dict(eye=(100 - 620, -620, 900), target=(100, 0, -10), fov=15)
+# The game's Mk.6 belt icon's camera, fitted to its silhouette (IoU 0.94 against vanilla/textures/ConveyorMk6_512):
+# azimuth -139.8, elevation 31.7, fov 12.6, 1304 cm from a point just off the segment's centre.
+CORNER = dict(eye=(-734.4, -703.8, 659.1), target=(112.5, 13.1, -25.8), fov=12.62)
 THREE = [(tier, FLAT, (0, (2 - tier) * 215, 0), 1) for tier in TIERS]  # Mk.1 nearest the camera
 for tier in TIERS:
     save_png(icons / ("Icon_HyperbeltMk%d.png" % tier), render([(tier, FLAT, (0, 0, 0), 1)], w=256, h=256, **CORNER))

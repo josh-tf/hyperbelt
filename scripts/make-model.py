@@ -1,11 +1,8 @@
-"""Generates each Hyperbelt tier's belt segment (assets/SM_HyperbeltMkN.obj) and its two textures. Stdlib only.
+"""Writes the small textures for Hyperbelt's added lights. Stdlib only. The belt and lift models themselves are the
+game's Mk.6 ones with our lights (scripts/make-lift.py).
 
-Conventions taken from the game's MM_ConveyorBelt / MF_SplineDeform graphs:
-- the segment runs along +X from 0 to 200 cm (alpha along the spline = X / 200), origin on the spline;
-- UV0.U >= 0.4975 is the moving belt (its V scrolls), below that is the static frame;
-- BaseColour alpha: > 0.5 unpainted, 0.25-0.5 takes the player's primary paint colour;
-- Relf texture: R metallic, G roughness, B emissive mask, A ambient occlusion.
-Unknown without the real vanilla mesh (headless box): exact width and surface height. Tune the knobs below.
+Belt lights use the game's belt material (MM_ConveyorBelt), so the spline bends them with the belt: U below 0.4975 is
+static frame, BaseColour alpha above 0.5 is unpainted, Relf is R metallic, G roughness, B emissive mask, A AO.
 """
 import struct
 import zlib
@@ -13,76 +10,6 @@ from pathlib import Path
 
 out = Path(__file__).resolve().parents[1] / "assets"
 out.mkdir(exist_ok=True)
-
-LENGTH, SLICES = 200.0, 10          # slices give the spline deform something to bend
-b, r = 75.0, 95.0                   # half widths in cm: moving surface, whole belt
-RIB = 3.0                           # how far ribs stand out from the outside faces
-PAINT, GLOW, BODY, BELT = (0.03, 0.20), (0.225, 0.255), (0.28, 0.46), (0.52, 0.98)  # U bands in the texture
-
-# Right-hand half of each tier's cross-section as (y, z) points with the U band of the face that follows.
-# Faces run so that their outward side is on the left of their direction. Higher tiers get taller rails.
-PROFILES = {
-    1: [((b, 0), PAINT), ((b, 8), PAINT), ((b + 5, 12), PAINT), ((r - 5, 12), PAINT), ((r, 6), PAINT), ((r, -2), GLOW),
-        ((r, -6), BODY), ((r, -14), BODY), ((r - 13, -24), BODY), ((0, -24), None)],
-    2: [((b, 0), PAINT), ((b, 10), PAINT), ((b + 4, 16), PAINT), ((r - 6, 16), PAINT), ((r, 10), PAINT), ((r, -2), GLOW),
-        ((r, -8), BODY), ((r, -16), BODY), ((r - 13, -26), BODY), ((0, -26), None)],
-    # Mk.3 also carries a light strip along the top of each rail.
-    3: [((b, 0), PAINT), ((b, 12), PAINT), ((b + 4, 20), PAINT), ((b + 8, 20), GLOW), ((r - 8, 20), PAINT), ((r - 4, 20), PAINT),
-        ((r, 14), PAINT), ((r, 0), GLOW), ((r, -8), BODY), ((r, -18), BODY), ((r - 15, -30), BODY), ((0, -30), None)],
-}
-# Ribs on the outside faces as (x, z) outlines: none on Mk.1, upright every metre on Mk.2, raked every 50 cm on Mk.3.
-RIBS = {
-    1: [],
-    2: [[(x, -16), (x + 8, -16), (x + 8, 10), (x, 10)] for x in (46, 146)],
-    3: [[(x, -18), (x + 10, -18), (x + 22, 14), (x + 12, 14)] for x in (14, 64, 114, 164)],
-}
-
-
-def write_mesh(tier):
-    verts, uvs, normals, polys = [], [], [], []
-
-    def face(points, us, want):
-        """Adds a flat polygon wound so that its normal points along `want`; V is distance along the belt."""
-        (ax, ay, az), (bx, by, bz), (cx, cy, cz) = points[:3]
-        ux, uy, uz, vx, vy, vz = bx - ax, by - ay, bz - az, cx - ax, cy - ay, cz - az
-        n = (uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)
-        if sum(i * j for i, j in zip(n, want)) < 0:
-            points, us, n = points[::-1], us[::-1], tuple(-i for i in n)
-        size = sum(i * i for i in n) ** 0.5
-        normals.append(tuple(i / size for i in n))
-        polys.append((range(len(verts), len(verts) + len(points)), len(normals)))
-        verts.extend(points)
-        uvs.extend((u, p[0] / LENGTH) for u, p in zip(us, points))
-
-    points = PROFILES[tier]
-    right = [(p, q, band) for (p, band), (q, _) in zip(points, points[1:])]
-    # The mirrored half is listed reversed so its outward side stays on the left.
-    strips = [((-b, 0.0), (b, 0.0), BELT)] + right + [((-q[0], q[1]), (-p[0], p[1]), band[::-1]) for p, q, band in right]
-    for (y0, z0), (y1, z1), (u0, u1) in strips:
-        for i in range(SLICES):
-            x0, x1 = LENGTH * i / SLICES, LENGTH * (i + 1) / SLICES
-            face([(x0, y0, z0), (x1, y0, z0), (x1, y1, z1), (x0, y1, z1)], [u0, u0, u1, u1], (0.0, z0 - z1, y1 - y0))
-    body = sum(BODY) / 2
-    for outline in RIBS[tier]:
-        cx, cz = sum(p[0] for p in outline) / len(outline), sum(p[1] for p in outline) / len(outline)
-        for side in (1, -1):
-            inner, outer = side * r, side * (r + RIB)
-            face([(x, outer, z) for x, z in outline], [body] * len(outline), (0, side, 0))
-            for (x0, z0), (x1, z1) in zip(outline, outline[1:] + outline[:1]):
-                face([(x0, inner, z0), (x1, inner, z1), (x1, outer, z1), (x0, outer, z0)], [body] * 4,
-                     ((x0 + x1) / 2 - cx, 0, (z0 + z1) / 2 - cz))
-    with open(out / ("SM_HyperbeltMk%d.obj" % tier), "w") as f:
-        f.write("# generated by scripts/make-model.py\no SM_HyperbeltMk%d\n" % tier)
-        f.writelines("v %.3f %.3f %.3f\n" % v for v in verts)
-        f.writelines("vt %.4f %.4f\n" % (u, 1.0 - v) for u, v in uvs)  # the importer flips V back
-        f.writelines("vn %.4f %.4f %.4f\n" % n for n in normals)
-        for indices, n in polys:
-            f.write("f " + " ".join("%d/%d/%d" % (i + 1, i + 1, n) for i in indices) + "\n")
-    assert min(v[0] for v in verts) == 0 and max(v[0] for v in verts) == LENGTH
-    assert normals[0] == (0.0, 0.0, 1.0)  # the belt surface faces up
-    assert all(abs(n[1]) > 0.99 or n[1] * verts[i[0]][1] >= 0 or abs(verts[i[0]][1]) <= b + 8 for i, n in
-               ((p, normals[k - 1]) for p, k in polys[SLICES:]))  # outside faces point away from the belt
-    print("Hyperbelt Mk.%d model: %d vertices, %d faces" % (tier, len(verts), len(polys)))
 
 
 def png(path, pixel, size=512):
@@ -97,77 +24,12 @@ def png(path, pixel, size=512):
 TIER_COLOURS = [(40, 215, 255), (255, 170, 30), (255, 50, 200)]  # Mk.1 cyan, Mk.2 amber, Mk.3 magenta
 
 
-def lit(tier, across, v):
-    """Whether a belt texel is part of the tier's light pattern. across: 0 mid-belt to 0.5 at the edge.
-    Chevron counts per segment are whole numbers so the pattern tiles from one segment to the next."""
-    if tier == 1:  # single chevrons, one edge line
-        return (across < 0.30 and (v * 4 + across * 1.2) % 1.0 < 0.16) or 0.40 < across < 0.43
-    if tier == 2:  # paired chevrons, two edge lines
-        phase = (v * 3 + across * 1.2) % 1.0
-        return (across < 0.32 and (phase < 0.10 or 0.18 < phase < 0.28)) or 0.375 < across < 0.395 or 0.425 < across < 0.445
-    phase = (v * 2 + across * 1.8) % 1.0  # triple, steeper chevrons, a centre line and a wide edge line
-    return (0.03 < across < 0.34 and (phase < 0.07 or 0.13 < phase < 0.20 or 0.26 < phase < 0.33)) or across < 0.012 \
-        or 0.39 < across < 0.44
-
-
-def belt_finish(tier, v):
-    """The moving surface under the lights: (rgb, metallic, roughness)."""
-    if tier == 1:                                         # matte rubber with a raised grip rib every 6 cm
-        return ((24, 25, 29), 0, 185) if (v * 32) % 1.0 < 0.22 else ((14, 15, 18), 0, 205)
-    if tier == 2:                                         # brushed metal plates, eight per segment
-        return ((16, 16, 18), 255, 180) if (v * 8) % 1.0 < 0.05 else ((62, 64, 70), 255, 105)
-    return ((9, 9, 13), 255, 70) if (v * 16) % 1.0 < 0.04 else ((16, 16, 22), 255, 40)  # glossy plates, fine seams
-
-
-def near(u, v, u0, step, ru=0.006, rv=0.008):
-    """Whether (u, v) is on a bolt head at U u0, one every step of V (offset half a step so they tile)."""
-    dv = (v / step + 0.5) % 1.0 - 0.5
-    return ((u - u0) / ru) ** 2 + (dv * step / rv) ** 2 < 1
-
-
-def surface(tier, u, v):
-    """Returns (rgb, paint alpha, metallic, roughness, emissive) for a texel."""
-    if u < 0.21:
-        if near(u, v, 0.07, 0.25) or near(u, v, 0.16, 0.25):
-            return (170, 172, 176), 255, 255, 80, 0       # bolt heads, bare metal
-        if (v * 4) % 1.0 < 0.008:
-            return (120, 120, 120), 96, 255, 150, 0       # panel seam every 50 cm
-        if u < 0.036 or 0.194 < u:
-            return (150, 152, 158), 255, 255, 75, 0       # paint worn off the rail edges
-        return (205, 205, 205), 96, 255, 110, 0           # painted rails
-    if u < 0.27:
-        return TIER_COLOURS[tier - 1], 255, 0, 128, 255   # light strips on the frame
-    if u < 0.5:
-        if near(u, v, 0.30, 0.125) or near(u, v, 0.44, 0.125):
-            return (70, 72, 78), 255, 255, 85, 0          # rivets
-        if (v * 2) % 1.0 < 0.006:
-            return (14, 15, 17), 255, 255, 160, 0         # body seam every metre
-        return (30, 32, 36), 255, 255, 115, 0             # dark metal body and ribs
-    across = abs((u - 0.5) * 2 - 0.5)
-    if lit(tier, across, v):
-        return TIER_COLOURS[tier - 1], 255, 0, 128, 255
-    rgb, metallic, roughness = belt_finish(tier, v)
-    if across > 0.46:                                     # in the rails' shadow at the belt's edges
-        rgb = tuple(int(c * (0.45 + (0.5 - across) * 13.75)) for c in rgb)
-    return rgb, 255, metallic, roughness, 0
-
-
-def belt_textures(tier, size=512, ss=3):
-    """BaseColour (rgb, paint alpha) and Relf (metallic, roughness, emissive, AO) rows, each texel the mean of ss x ss
-    samples so pattern edges are smooth. Paint alpha is taken from the texel centre: a blend would read as half paint."""
-    colour, masks = [], []
-    for y in range(size):
-        crow, mrow = [], []
-        for x in range(size):
-            samples = [surface(tier, (x + (i + 0.5) / ss) / size, (y + (j + 0.5) / ss) / size)
-                       for i in range(ss) for j in range(ss)]
-            mean = [round(sum(s[k][c] if k == 0 else s[k] for s in samples) / len(samples)) for k, c in
-                    ((0, 0), (0, 1), (0, 2), (2, 0), (3, 0), (4, 0))]
-            crow.append((*mean[:3], surface(tier, (x + 0.5) / size, (y + 0.5) / size)[1]))
-            mrow.append((*mean[3:], 255))
-        colour.append(crow)
-        masks.append(mrow)
-    return colour, masks
+def write_belt_textures(tier):
+    """U 0..0.25 the tier's light, 0.25..0.5 dark metal (the lights' bezels); scripts/make-lift.py BELT_LIT, BELT_BEZEL."""
+    def texel(u):  # (rgb, metallic, roughness, emissive)
+        return (TIER_COLOURS[tier - 1], 0, 128, 255) if u < 0.25 else ((24, 25, 28), 255, 120, 0)
+    png(out / ("T_Hyperbelt_BC_Mk%d.png" % tier), lambda u, v: (*texel(u)[0], 255), size=16)
+    png(out / ("T_Hyperbelt_MREO_Mk%d.png" % tier), lambda u, v: (*texel(u)[1:], 255), size=16)
 
 
 # The Hyperlift's added lights (scripts/make-lift.py adds them to the game's Mk.6 parts) use a 16 px texture whose
@@ -189,11 +51,7 @@ def write_lift_textures(tier):
 
 
 if __name__ == "__main__":
-    for tier in PROFILES:
-        write_mesh(tier)
+    for tier in (1, 2, 3):
+        write_belt_textures(tier)
         write_lift_textures(tier)
     png(out / "T_Hyperlift_N.png", lambda u, v: (128, 128, 255, 255), size=16)
-    for tier in PROFILES:
-        colour, masks = belt_textures(tier)
-        png(out / ("T_Hyperbelt_BC_Mk%d.png" % tier), lambda u, v: colour[int(v * 512)][int(u * 512)])
-        png(out / ("T_Hyperbelt_MREO_Mk%d.png" % tier), lambda u, v: masks[int(v * 512)][int(u * 512)])
