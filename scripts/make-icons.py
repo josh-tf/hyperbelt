@@ -126,11 +126,20 @@ def load_lift_part(part, tier):
     base = stock_texture(glb, texture)
     # The game's own lights (the tube's centre stripe) are the vertices its material reads as red.
     red = vertex_red(glb)
-    glowing = [t for t in tris.get("Vanilla", []) if all(i < len(red) and red[i] for i in t)]
-    plain = [t for t in tris.get("Vanilla", []) if not all(i < len(red) and red[i] for i in t)]
+    lit = lambda t: all(i < len(red) and red[i] for i in t) or (part == "Mid" and glass(v[list(t)].mean(0)))
+    glowing = [t for t in tris.get("Vanilla", []) if lit(t)]
+    plain = [t for t in tris.get("Vanilla", []) if not lit(t)]
     # In game the stock lights take the tier's colour too (scripts/make-assets.py, LIFT_GLOW).
-    return [(v, uv, plain, base, PAINTED_METAL), (v, uv, glowing, *glow(TIER_LIGHTS[tier - 1])),
+    # Lit glass reads pale in the game's icon, so the stock lights get the tier colour washed towards white.
+    pale = [255 - (255 - c) * 0.45 for c in TIER_LIGHTS[tier - 1]]
+    return [(v, uv, plain, base, PAINTED_METAL), (v, uv, glowing, *glow(pale)),
             (v, uv, tris.get("Light", []), *glow(TIER_LIGHTS[tier - 1])), (v, uv, tris.get("Bezel", []), *BEZEL)]
+
+
+def glass(centre):
+    """The tube's light stripe: the curved glass down the middle of its two narrow sides (|x| 87..90, |y| < 12). Its
+    vertex colour doesn't mark it, but it is the light in the game's icon."""
+    return abs(centre[0]) > 86 and abs(centre[1]) < 12
 
 
 def glow(rgb):
@@ -156,7 +165,7 @@ def load_lift(tier, height=800):
     top housing at height turned a quarter (game part origins)."""
     meshes = []
     turn = TOP_TURN
-    for part, zs, rotation in (("Bottom", [0], FLAT), ("Mid", range(200, height - 100, 200), FLAT), ("Top", [height], turn)):
+    for part, zs, rotation in (("Bottom", [0], FLAT), ("Mid", range(200, height - 100, 200), MID_TURN), ("Top", [height], turn)):
         for mesh in load_lift_part(part, tier):
             meshes += [(mesh[0] @ rotation.T + [0, 0, z], *mesh[1:]) for z in zs]
     # The bellows connector the game puts in each opening (x 0..100 from the opening's rim at x = 100).
@@ -186,9 +195,29 @@ FLAT = np.eye(3)
 # As in the game's lift icon: the top housing turned a quarter round, so both openings face the camera (top one to its
 # left, bottom one to its right). The half turn fits the silhouette as well but shows the openings facing away.
 TOP_TURN = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+# The tube turned a quarter too, so its chevron panels face the camera's right and its light stripe its left.
+MID_TURN = np.array([[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
 TIERS = {tier: load_belt(tier) for tier in (1, 2, 3)}
 CONNECTOR = load_connector()
 LIFTS = {tier: load_lift(tier) for tier in TIERS}
+
+
+def blur(a, r):
+    """Box blur of radius r, twice (close to a Gaussian)."""
+    for _ in range(2):
+        for axis in (0, 1):
+            c = np.cumsum(np.pad(a, [(r + 1, r) if i == axis else (0, 0) for i in (0, 1)], mode="edge"), axis=axis)
+            a = (np.take(c, range(2 * r + 1, c.shape[axis]), axis) - np.take(c, range(0, c.shape[axis] - 2 * r - 1), axis)) / (2 * r + 1)
+    return a
+
+
+def occlusion(depth, alpha, r):
+    """Screen-space ambient occlusion: pixels lying deeper than their surroundings (crevices, inside corners) darken,
+    like the contact shadows in the game's icons. 1 = open, down to 0.45 in deep recesses."""
+    d = np.where(alpha > 0, depth, np.nan)
+    d = np.where(np.isnan(d), np.nanmax(d) + 1000, d)
+    deeper = np.clip((d - blur(d, r)) / 12, 0, 1) + 0.5 * np.clip((d - blur(d, r // 3 + 1)) / 4, 0, 1)
+    return 1 - 0.55 * np.clip(deeper, 0, 1)
 
 
 def render(objects, eye, target, fov, w, h, background=None, paint=(1.0, 0.42, 0.08), ss=3):
@@ -200,6 +229,7 @@ def render(objects, eye, target, fov, w, h, background=None, paint=(1.0, 0.42, 0
     right /= np.linalg.norm(right)
     camera = np.stack([right, np.cross(right, f), f]).T
     colour, alpha, depth = np.zeros((H, W, 3), np.float32), np.zeros((H, W), np.float32), np.full((H, W), np.inf, np.float32)
+    glowing = np.zeros((H, W), np.float32)
     focal = (H / 2) / np.tan(np.radians(fov) / 2)
     # Studio lighting like the game's icons: a soft environment (bright above, dark below) that metal reflects, a key
     # light from above the camera's right and a weaker fill from its left.
@@ -255,17 +285,17 @@ def render(objects, eye, target, fov, w, h, background=None, paint=(1.0, 0.42, 0
                 metal = np.where(painted, 0.85, mask[..., 0:1])
                 rough = np.clip(np.where(painted, 0.35, mask[..., 1:2]), 0.08, 1)
                 gloss = 1 - rough
-                sky = 0.3 + 0.9 * (0.5 + 0.5 * r[..., 2:3]) ** 1.3
+                sky = 0.18 + 1.0 * (0.5 + 0.5 * r[..., 2:3]) ** 1.3
                 to_lamp = lamp - world
-                near = (600 / np.linalg.norm(to_lamp, axis=-1, keepdims=True)) ** 2
+                near = np.minimum((600 / np.linalg.norm(to_lamp, axis=-1, keepdims=True)) ** 2, 1.2)  # no hot spot next to it
                 to_lamp /= np.linalg.norm(to_lamp, axis=-1, keepdims=True)
                 highlight = 1.6 * near * np.clip((r * to_lamp).sum(-1, keepdims=True), 0, 1) ** (4 + 160 * gloss ** 2) \
                     + 0.5 * np.clip(r @ fill, 0, 1)[..., None] ** (4 + 80 * gloss ** 2)
                 f0 = 0.04 + (albedo - 0.04) * metal
                 fresnel = f0 + (1 - f0) * (1 - ndv) ** 5 * gloss
                 reflected = (sky * (0.35 + 0.65 * gloss) * (0.55 + 0.45 * near) + highlight * gloss) * fresnel
-                diffuse = albedo * (1 - metal * 0.85) * (0.28 + 0.22 * (0.5 + 0.5 * n[2])
-                                                        + 0.75 * near * np.clip(to_lamp @ n, 0, 1)[..., None]
+                diffuse = albedo * (1 - metal * 0.85) * (0.16 + 0.2 * (0.5 + 0.5 * n[2])
+                                                        + 0.95 * near * np.clip(to_lamp @ n, 0, 1)[..., None]
                                                         + 0.3 * max(np.dot(n, fill), 0))
                 # Lights are unshaded and as bright as their hue allows, so amber stays amber instead of clipping
                 # to yellow.
@@ -276,6 +306,8 @@ def render(objects, eye, target, fov, w, h, background=None, paint=(1.0, 0.42, 0
                 colour[y0:y1 + 1, x0:x1 + 1][hit] = shaded[hit]
                 alpha[y0:y1 + 1, x0:x1 + 1][hit] = 1
                 depth[y0:y1 + 1, x0:x1 + 1][hit] = z[hit]
+                glowing[y0:y1 + 1, x0:x1 + 1][hit] = emit[..., 0][hit]
+    colour *= (1 - (1 - occlusion(depth, alpha, 6 * ss)) * (1 - glowing))[..., None]
     colour = np.clip(colour, 0, 1) ** (1 / 2.2)
     if background is not None:
         colour = np.where(alpha[..., None] > 0, colour, np.array(background, np.float32))
@@ -295,10 +327,10 @@ CORNER = dict(eye=(-734.4, -703.8, 659.1), target=(112.5, 13.1, -25.8), fov=12.6
 THREE = [(tier, FLAT, (0, (2 - tier) * 215, 0), 1) for tier in TIERS]  # Mk.1 nearest the camera
 for tier in TIERS:
     save_png(icons / ("Icon_HyperbeltMk%d.png" % tier), render([(tier, FLAT, (0, 0, 0), 1)], w=256, h=256, paint=BELT_PAINT, **CORNER))
-    # The game's Mk.6 lift icon's camera, fitted the same way to an 8 m lift (IoU 0.96 against
-    # vanilla/textures/ConveyorLiftMk6_512): azimuth -56.7, elevation 31.2, fov 24.5, 2510 cm from its middle.
+    # The game's Mk.6 lift icon's camera, fitted the same way to an 8 m lift (IoU 0.95 against
+    # vanilla/textures/ConveyorLiftMk6_512): azimuth -48.1, elevation 27.6, fov 25.3, 2318 cm from its middle.
     save_png(icons / ("Icon_HyperliftMk%d.png" % tier),
-             render([(("lift", tier), FLAT, (0, 0, 0), 1)], (1104.9, -1712.9, 1715.7), (-73.4, 81.3, 414.6), 24.52, 256, 256))
+             render([(("lift", tier), FLAT, (0, 0, 0), 1)], (1363.6, -1542.7, 1531.2), (-8.6, -13.4, 458.3), 25.29, 256, 256))
 # The research tree's icon in the MAM, and the mod icon: all three tiers together.
 save_png(icons / "Icon_HyperbeltResearch.png", render(THREE, (100 - 700, -700, 560), (100, 0, -5), 33, 256, 256, paint=BELT_PAINT))
 
