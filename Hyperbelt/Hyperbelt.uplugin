@@ -1,10 +1,10 @@
 {
   "FileVersion": 3,
   "Version": 0,
-  "VersionName": "0.9.2",
-  "SemVersion": "0.8.3",
+  "VersionName": "0.9.3",
+  "SemVersion": "0.9.3",
   "FriendlyName": "Hyperbelt",
-  "Description": "Three tiers of conveyor belt and lift with speeds you set per save (pause menu > Session Settings), up to 30,000 items per minute and beyond, without losing items. Performance: once a fast tier is built, the game simulates the whole factory more often, which costs frame rate.",
+  "Description": "Three tiers of conveyor belt and lift with speeds you set per save (pause menu > Session Settings), up to 120,000 items a minute, without losing items. Only the fast belts and the buildings on their ends get extra ticks, so the cost follows how many fast belts you have, not your factory size.",
   "CreatedBy": "josh-tf",
   "CreatedByURL": "https://github.com/josh-tf",
   "DocsURL": "https://github.com/josh-tf/hyperbelt",
