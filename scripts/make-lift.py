@@ -8,8 +8,9 @@ material, recoloured per tier in scripts/make-assets.py) and "Light" (the tier's
 
 Positions below are Unreal cm (X forward, Y right, Z up), probed from the real meshes:
   housings: the opening faces +X; flat rim around it at X = 100 (|Y| 86..92 beside it, Z 140..160 above it);
-            flat back panel at X = -92.4, |Y| < 30 (bottom housing Z 40..110, top housing Z -40..60)
-  tube:     flat panels at |Y| = 80.1 for |X| < 45; ridges at |X| = 94.8 for |Y| 45..60 and |Y| = 85 for |X| 57..66
+            flat back panel at X = -92.4, |Y| < 30, split by raised slats; main recess Z 36..108 (bottom housing),
+            Z 0..76 (top housing)
+  tube:     flat panels at |Y| = 80.1 for |X| < 45, each with the game's white arrow (in its texture) at Z 93..128; ridges at |X| = 94.8 for |Y| 45..60 and |Y| = 85 for |X| 57..66
 """
 import json
 import struct
@@ -67,51 +68,46 @@ def plate(faces, points, n):
     faces.append((points if sum(i * j for i, j in zip(g, n)) > 0 else points[::-1], n))
 
 
-def chevrons_x(faces, x, outward, count, z0, z1, w=22.0, t=7.0):
-    """count upward chevrons (^) on a face at X = x facing outward (+1/-1), centred on Y = 0, spread over z0..z1."""
-    h = min(20.0, (z1 - z0) / count - 6)
-    step = (z1 - z0 - h) / max(1, count - 1) if count > 1 else 0
-    xs = x + outward * PROUD
-    for i in range(count):
-        z = z0 + i * step if count > 1 else (z0 + z1 - h) / 2
-        for s in (-1, 1):
-            plate(faces, [(xs, s * w, z), (xs, s * (w - t), z), (xs, 0, z + h - t), (xs, 0, z + h)], (outward, 0, 0))
+def chevron(faces, at, outward, z, w, h, leg, tip):
+    """One upward chevron (^): bottom at z, half-width w, apex h above it, legs leg wide at the bottom and tip thick at
+    the apex; at(u, z) places it on its face."""
+    for s in (-1, 1):
+        plate(faces, [at(s * w, z), at(s * (w - leg), z), at(0, z + h - tip), at(0, z + h)], outward)
 
 
-def chevrons_y(faces, y, outward, count, z0, z1, w=24.0, t=8.0):
-    """The same on a face at Y = y facing outward, centred on X = 0."""
-    h = min(26.0, (z1 - z0) / count - 8)
-    step = (z1 - z0 - h) / max(1, count - 1) if count > 1 else 0
-    ys = y + outward * PROUD
-    for i in range(count):
-        z = z0 + i * step if count > 1 else (z0 + z1 - h) / 2
-        for s in (-1, 1):
-            plate(faces, [(s * w, ys, z), (s * (w - t), ys, z), (0, ys, z + h - t), (0, ys, z + h)], (0, outward, 0))
-
-
-def housing_lights(faces, tier, back_z0, back_z1):
+def housing_lights(faces, tier, recess_z0, recess_z1):
     x = 100.0
     for side in (-1, 1):  # strips beside the opening
         box(faces, x - 1, x + PROUD + 0.6, *sorted((side * 87.5, side * 91.5)), 0, 120)
     for i in range(tier):  # 1, 2 or 3 bars above it
         z = 143 + i * 6
         box(faces, x - 1, x + PROUD + 0.6, -70, 70, z, z + 3)
-    chevrons_x(faces, -92.4, -1, tier, back_z0, back_z1)  # chevrons on the back panel
+    # 1, 2 or 3 nested 45-degree chevrons at a fixed pitch, centred in the back panel's main recess.
+    size, pitch = 20.0, 14.0
+    bottom = (recess_z0 + recess_z1 - size - (tier - 1) * pitch) / 2
+    xs = -92.4 - PROUD
+    for i in range(tier):
+        chevron(faces, lambda u, z: (xs, u, z), (-1, 0, 0), bottom + i * pitch, size, size, 7.0, 7.0)
 
 
 def tube_lights(faces, tier):
     for side in (-1, 1):
-        chevrons_y(faces, side * 80.1, side, tier, 22, 178)  # front and back panels
+        # Laid over the game's white arrow on the side panel, 1 cm larger all round so none of the white shows: the
+        # arrow itself glows in the tier's colour. Measured from TX_ConveyorLift_Mk6_BC through the panel's UVs:
+        # z 93.3..128.0, half-width 34.7, legs 16.9 wide at the bottom, notch apex at z 117.1.
+        ys = side * (80.1 + PROUD)
+        chevron(faces, lambda u, z: (u, ys, z), (0, side, 0), 92.3, 35.7, 36.7, 18.9, 12.9)
         if tier >= 2:  # Mk.2+: strips along the side ridges
-            for ys in (-1, 1):
-                box(faces, *sorted((side * 94.0, side * (94.8 + PROUD + 0.6))), *sorted((ys * 49.5, ys * 55.5)), 12, 188)
+            for ys2 in (-1, 1):
+                box(faces, *sorted((side * 94.0, side * (94.8 + PROUD + 0.6))), *sorted((ys2 * 49.5, ys2 * 55.5)), 12, 188)
         if tier == 3:  # Mk.3: and along the front and back ridges
             for xs in (-1, 1):
                 box(faces, *sorted((xs * 59.0, xs * 64.0)), *sorted((side * 84.2, side * (85.0 + PROUD + 0.6))), 12, 188)
 
 
-LIGHTS = {"Bottom": lambda f, t: housing_lights(f, t, 45, 108), "Mid": tube_lights,
-          "Top": lambda f, t: housing_lights(f, t, -36, 56)}
+# Back panel recesses between the raised slats, probed: bottom housing z 35..109, top housing z -1..77.
+LIGHTS = {"Bottom": lambda f, t: housing_lights(f, t, 36, 108), "Mid": tube_lights,
+          "Top": lambda f, t: housing_lights(f, t, 0, 76)}
 
 
 def write(path, part, tier):
