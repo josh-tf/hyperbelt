@@ -42,7 +42,7 @@ Built for Satisfactory 1.2.6 (CL520140) with SML 3.12.1. Windows client; use the
 
 ## Learn more
 
-[Source and docs](https://github.com/josh-tf/hyperbelt) · [Report a problem](https://github.com/josh-tf/hyperbelt/issues)
+**[How it works](https://github.com/josh-tf/hyperbelt/wiki/How-it-works)** · [Source](https://github.com/josh-tf/hyperbelt) · [Report a problem](https://github.com/josh-tf/hyperbelt/issues)
 
 ## Credits
 

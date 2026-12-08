@@ -22,7 +22,7 @@ Built for Satisfactory 1.2.6 (CL520140) with SML 3.12.1. Windows client. Compati
 
 Each tier's slider runs from 1,200 to 120,000 items a minute, and the save keeps its settings. A belt chain at or below 2,400 a minute runs exactly as the game runs it. A faster chain costs the host a little CPU per belt, more the faster it runs; the rest of the factory is untouched.
 
-[Report a problem](https://github.com/josh-tf/hyperbelt/issues)
+**[How it works](https://github.com/josh-tf/hyperbelt/wiki/How-it-works)** · [Report a problem](https://github.com/josh-tf/hyperbelt/issues)
 
 Use the same mod version on host and clients, and keep a backup of saves you test with.
 
