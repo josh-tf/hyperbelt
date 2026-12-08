@@ -14,8 +14,10 @@ The game's models are not in this repo: export them once into `vanilla/` (git-ig
    - `FactoryGame/Buildable/Factory/ConveyorLiftMk6/Mesh/ConveyorLiftMid_Mk6_static_LOD0`
    - `FactoryGame/Buildable/Factory/ConveyorBeltMk6/Mesh/SM_ConveyorBelt_Mk6`
    - `ConveyorLift_Connector`, the bellows in a lift's opening (icons only; search for it in FModel)
-4. For the icons (`scripts/make-icons.py`), put these textures in `vanilla/textures/` as `.png`:
+4. Put these textures in `vanilla/textures/` as `.png`. The build needs the first two (`scripts/make-frame.py` tints
+   the belt's light slot per tier); the icons (`scripts/make-icons.py`) need all of them:
    `ConveyorBeltMk6/Texture/TX_ConveyorBelt_MK6_BC`, `TX_ConveyorBelt_MK6_Refl`, `-Shared/Texture/Noise/NoiseStorm`,
-   and the game's icon `ConveyorBeltMk6/UI/ConveyorMk6_512` (to check our framing against).
+   and the game's icons `ConveyorBeltMk6/UI/ConveyorMk6_512` and `ConveyorLiftMk6/UI/ConveyorLiftMk6_512` (to check
+   our framing against).
 
 The light positions in `make-lift.py` were probed from these meshes; if the game changes them, re-probe.

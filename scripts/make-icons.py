@@ -256,9 +256,10 @@ CORNER = dict(eye=(-734.4, -703.8, 659.1), target=(112.5, 13.1, -25.8), fov=12.6
 THREE = [(tier, FLAT, (0, (2 - tier) * 215, 0), 1) for tier in TIERS]  # Mk.1 nearest the camera
 for tier in TIERS:
     save_png(icons / ("Icon_HyperbeltMk%d.png" % tier), render([(tier, FLAT, (0, 0, 0), 1)], w=256, h=256, **CORNER))
-    # Like the game's lift icons: the whole lift upright, seen from just above, between its two openings.
+    # The game's Mk.6 lift icon's camera, fitted the same way (IoU 0.91 against vanilla/textures/ConveyorLiftMk6_512):
+    # azimuth -21.7, elevation 13.3, fov 20.4, 2512 cm from the lift's middle.
     save_png(icons / ("Icon_HyperliftMk%d.png" % tier),
-             render([(("lift", tier), FLAT, (0, 0, 0), 1)], (1900, -1500, 1250), (0, 0, 330), 23, 256, 256))
+             render([(("lift", tier), FLAT, (0, 0, 0), 1)], (2292.7, -929.9, 923.4), (21.8, -24.9, 344.3), 20.44, 256, 256))
 # The research tree's icon in the MAM, and the mod icon: all three tiers together.
 save_png(icons / "Icon_HyperbeltResearch.png", render(THREE, (100 - 700, -700, 560), (100, 0, -5), 33, 256, 256))
 

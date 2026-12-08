@@ -17,11 +17,12 @@ if [[ -f "$root/$plugin/$plugin.uplugin" ]] && grep -q '"CanContainContent": tru
     # Generated content: start empty every build so nothing stale is cooked.
     python3 "$root/scripts/make-model.py"
     python3 "$root/scripts/make-lift.py"
+    uv run --quiet --with numpy --with pillow python "$root/scripts/make-frame.py"
     rm -rf "$dest/Content"
     mkdir -p "$dest/Content"
     "$engine/Engine/Binaries/Linux/UnrealEditor-Cmd" "$project" -run=pythonscript "-script=$root/scripts/make-assets.py" \
         -unattended -nosplash -nullrhi -DDC-ForceMemoryCache
-    for asset in {Build,Desc,Recipe}_Hyper{belt,lift}Mk{1,2,3} {SM,MI}_HyperbeltMk{1,2,3} MI_Hyperbelt{Frame,Strip}Mk{1,2,3} MI_Hyperlift{,Mid,Housing}Mk{1,2,3} SM_Hyperlift{Bottom,Mid,Top}Mk{1,2,3} Icons/Icon_Hyper{belt,lift}Mk{1,2,3} Research_HyperbeltMk{1,2,3} ResearchTree_Hyperbelt; do
+    for asset in {Build,Desc,Recipe}_Hyper{belt,lift}Mk{1,2,3} {SM,MI}_HyperbeltMk{1,2,3} MI_Hyperbelt{Frame,Strip}Mk{1,2,3} T_HyperbeltFrame_BC_Mk{1,2,3} MI_Hyperlift{,Mid,Housing}Mk{1,2,3} SM_Hyperlift{Bottom,Mid,Top}Mk{1,2,3} Icons/Icon_Hyper{belt,lift}Mk{1,2,3} Research_HyperbeltMk{1,2,3} ResearchTree_Hyperbelt; do
         [[ -f "$dest/Content/$asset.uasset" ]] || { echo "Missing generated asset: $asset" >&2; exit 1; }
     done
 fi

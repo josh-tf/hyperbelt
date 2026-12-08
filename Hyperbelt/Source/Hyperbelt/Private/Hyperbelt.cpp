@@ -13,11 +13,13 @@
 #include "Buildables/FGBuildableFactory.h"
 #include "Buildables/FGBuildableConveyorLift.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstance.h"
 #include "Materials/MaterialInterface.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "FGBuildableSubsystem.h"
+#include "FGBuildEffectActor.h"
 #include "FGConveyorChainActor.h"
 #include "FGFactoryConnectionComponent.h"
 #include "FGFactoryTickSettings.h"
@@ -114,6 +116,41 @@ void GiveLiftsTheirParts()
         }
         PartsProperty->SetObjectPropertyValue_InContainer(Defaults, Parts);
     }
+}
+
+// The build effect swaps each material for the one its UFGBuildEffectMaterialSwapAssetData names. Material instances
+// don't inherit that from their parent, so without it our belts and lifts play their build effect as a checkerboard.
+// Each of ours gets a copy of its vanilla parent's; the belt lights' parent is a master material, so they take the
+// Mk.6 belt frame's.
+void GiveMaterialsBuildEffects()
+{
+    auto SwapOf = [](UMaterialInterface *Material) -> UFGBuildEffectMaterialSwapAssetData * {
+        for (; Material; Material = Cast<UMaterialInstance>(Material) ? Cast<UMaterialInstance>(Material)->Parent.Get() : nullptr)
+            if (auto *Swap = Material->GetAssetUserData<UFGBuildEffectMaterialSwapAssetData>())
+                return Swap;
+        return nullptr;
+    };
+    UMaterialInterface *BeltFrame = LoadObject<UMaterialInterface>(
+        nullptr, TEXT("/Game/FactoryGame/Buildable/Factory/ConveyorBeltMk6/Material/MI_ConveyorBelt_Mk6_01.MI_ConveyorBelt_Mk6_01"));
+    for (int32 Tier = 1; Tier <= Tiers; ++Tier)
+        for (const TCHAR *Name : {TEXT("HyperbeltFrame"), TEXT("HyperbeltStrip"), TEXT("Hyperbelt"), TEXT("Hyperlift"),
+                                  TEXT("HyperliftMid"), TEXT("HyperliftHousing")})
+        {
+            const FString Path = FString::Printf(TEXT("/Hyperbelt/MI_%sMk%d.MI_%sMk%d"), Name, Tier, Name, Tier);
+            UMaterialInterface *Material = LoadObject<UMaterialInterface>(nullptr, *Path);
+            if (!Material || Material->GetAssetUserData<UFGBuildEffectMaterialSwapAssetData>())
+                continue;
+            UFGBuildEffectMaterialSwapAssetData *Swap = SwapOf(Material);
+            if (!Swap)
+                Swap = SwapOf(BeltFrame);
+            if (!Swap)
+            {
+                UE_LOG(LogHyperbelt, Warning, TEXT("%s has no build effect to copy"), *Path);
+                continue;
+            }
+            Material->AddToRoot();
+            Material->AddAssetUserData(DuplicateObject(Swap, Material));
+        }
 }
 
 void CopyProperty(UClass *Owner, const TCHAR *Name, const UObject *From, UObject *To)
@@ -370,6 +407,7 @@ void UHyperbeltGameInstanceModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
     });
 #if !WITH_EDITOR
     GiveLiftsTheirParts();
+    GiveMaterialsBuildEffects();
     FindSubStepCounters();
     SUBSCRIBE_METHOD(AFGConveyorChainActor::Factory_Tick, &ChainTick);
     SUBSCRIBE_METHOD_AFTER(AFGBuildableSubsystem::TickFactory, &FastPass);

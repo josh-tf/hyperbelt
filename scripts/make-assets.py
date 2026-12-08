@@ -62,6 +62,7 @@ options.static_mesh_import_data.generate_lightmap_u_vs = False
 options.static_mesh_import_data.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
 tools.import_asset_tasks([import_task("derived/SM_HyperbeltMk%d.obj" % tier, options, unreal.FbxFactory()) for tier in TIERS]
                          + [import_task("T_Hyperbelt_%s_Mk%d.png" % (kind, tier)) for tier in TIERS for kind in ("BC", "MREO")]
+                         + [import_task("derived/T_HyperbeltFrame_BC_Mk%d.png" % tier) for tier in TIERS]
                          + [import_task("icons/Icon_%sMk%d.png" % (part, tier), destination="/Hyperbelt/Icons")
                             for tier in TIERS for part in ("Hyperbelt", "Hyperlift")]
                          + [import_task("icons/Icon_HyperbeltResearch.png", destination="/Hyperbelt/Icons")])
@@ -85,8 +86,8 @@ def ui_icon(name):
 
 L = unreal.MaterialEditingLibrary
 parent = unreal.EditorAssetLibrary.load_asset("/Game/FactoryGame/MasterMaterials/MM_ConveyorBelt")
-# The game's Mk.6 belt materials, recoloured per tier: the frame's light slot and the translucent power strip (whose
-# BeltColor, Param and Param_1 are its main, highlight and deep colours; the game's are blue).
+# The game's Mk.6 belt materials, recoloured per tier: the frame's light slot (EmissiveColour, and its colour texture
+# from scripts/make-frame.py) and the translucent power strip's BeltColor (blue on the game's).
 BELT_FRAME = base + "ConveyorBeltMk6/Material/MI_ConveyorBelt_Mk6_01"
 BELT_STRIP = base + "ConveyorBeltMk6/Material/MI_ConveyorBelt_PowerStrip_MK6_01"
 LIFT_GLOW = {1: (0.03, 0.65, 1.0), 2: (1.0, 0.38, 0.02), 3: (1.0, 0.02, 0.7)}  # linear; the sRGB tier colours
@@ -116,11 +117,13 @@ for tier in TIERS:
                                unreal.MaterialInstanceConstantFactoryNew())
     L.set_material_instance_parent(frame, unreal.EditorAssetLibrary.load_asset(BELT_FRAME))
     L.set_material_instance_vector_parameter_value(frame, "EmissiveColour", unreal.LinearColor(*glow, 1.0))
+    # The light slot is white paint that only glows faintly by day, so its colour texture carries the tier colour too.
+    for name in ("BaseColour", "PM_Diffuse"):
+        L.set_material_instance_texture_parameter_value(frame, name, load("T_HyperbeltFrame_BC_Mk%d" % tier))
     strip = tools.create_asset("MI_HyperbeltStripMk%d" % tier, "/Hyperbelt", unreal.MaterialInstanceConstant,
                                unreal.MaterialInstanceConstantFactoryNew())
     L.set_material_instance_parent(strip, unreal.EditorAssetLibrary.load_asset(BELT_STRIP))
-    for name, colour in (("BeltColor", glow), ("Param", [0.5 + c / 2 for c in glow]), ("Param_1", [c * 0.42 for c in glow])):
-        L.set_material_instance_vector_parameter_value(strip, name, unreal.LinearColor(*colour, 1.0))
+    L.set_material_instance_vector_parameter_value(strip, "BeltColor", unreal.LinearColor(*glow, 1.0))
     for instance in (frame, strip):
         L.update_material_instance(instance)
         if not unreal.EditorAssetLibrary.save_loaded_asset(instance):
