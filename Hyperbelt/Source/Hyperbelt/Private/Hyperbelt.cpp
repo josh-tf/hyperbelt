@@ -11,7 +11,6 @@
 
 #include "Buildables/FGBuildableConveyorBase.h"
 #include "Buildables/FGBuildableConveyorLift.h"
-#include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "Engine/GameInstance.h"
@@ -69,59 +68,46 @@ float SpeedFromOptions(const FString &Options, int32 Tier)
     return DefaultSpeeds[Tier];
 }
 
-// Hyperlifts are the game's Mk.6 lift plus each tier's add-ons (scripts/make-model.py): one on each housing, and one
-// per 2 m of tube. Per Hyperlift class: its housing and tube add-on meshes.
-TMap<const UClass *, TPair<UStaticMesh *, UStaticMesh *>> LiftAddOns;
-
-void LoadLiftAddOns()
+// Gives each Hyperlift class its own parts list: a copy of the Mk.6's with that tier's bottom housing, tube section and
+// top housing (scripts/make-lift.py: the Mk.6's own parts with the tier's lights), so the lift and its build preview show the tier's model.
+void GiveLiftsTheirParts()
 {
+    const auto *PartsProperty = FindFProperty<FObjectProperty>(AFGBuildableConveyorLift::StaticClass(), TEXT("mConveyorLiftSparesDataCDO"));
     for (int32 Tier = 1; Tier <= Tiers; ++Tier)
     {
-        const UClass *Lift = LoadClass<AFGBuildableConveyorLift>(
+        UClass *Lift = LoadClass<AFGBuildableConveyorLift>(
             nullptr, *FString::Printf(TEXT("/Hyperbelt/Build_HyperliftMk%d.Build_HyperliftMk%d_C"), Tier, Tier));
-        const auto Mesh = [Tier](const TCHAR *Part) {
-            UStaticMesh *Found = LoadObject<UStaticMesh>(
+        UObject *Defaults = Lift ? Lift->GetDefaultObject() : nullptr;
+        UObject *Vanilla = Defaults && PartsProperty ? PartsProperty->GetObjectPropertyValue_InContainer(Defaults) : nullptr;
+        if (!Vanilla)
+        {
+            UE_LOG(LogHyperbelt, Warning, TEXT("Hyperlift Mk.%d keeps the vanilla model: no parts list"), Tier);
+            continue;
+        }
+        UObject *Parts = DuplicateObject(Vanilla, GetTransientPackage(), *FString::Printf(TEXT("HyperliftPartsMk%d"), Tier));
+        Parts->AddToRoot();
+        bool Complete = true;
+        for (const auto &[Field, Part] : {TPair<const TCHAR *, const TCHAR *>{TEXT("mBottomMesh"), TEXT("Bottom")},
+                                          {TEXT("mMidMesh"), TEXT("Mid")}, {TEXT("mHalfMidMesh"), TEXT("Mid")}, {TEXT("mTopMesh"), TEXT("Top")}})
+        {
+            const auto *Property = FindFProperty<FObjectPropertyBase>(Parts->GetClass(), Field);
+            UStaticMesh *Mesh = LoadObject<UStaticMesh>(
                 nullptr, *FString::Printf(TEXT("/Hyperbelt/SM_Hyperlift%sMk%d.SM_Hyperlift%sMk%d"), Part, Tier, Part, Tier));
-            if (Found)
-                Found->AddToRoot();
-            return Found;
-        };
-        UStaticMesh *Housing = Mesh(TEXT("Housing")), *Tube = Mesh(TEXT("Tube"));
-        if (Lift && Housing && Tube)
-            LiftAddOns.Add(Lift, {Housing, Tube});
-        else
-            UE_LOG(LogHyperbelt, Warning, TEXT("Hyperlift Mk.%d will look like a plain Mk.6: its add-ons did not load"), Tier);
+            if (!Property || !Mesh)
+            {
+                Complete = false;
+                break;
+            }
+            Mesh->AddToRoot();
+            Property->SetObjectPropertyValue_InContainer(Parts, Mesh);
+        }
+        if (!Complete)
+        {
+            UE_LOG(LogHyperbelt, Warning, TEXT("Hyperlift Mk.%d keeps the vanilla model: its parts did not load"), Tier);
+            continue;
+        }
+        PartsProperty->SetObjectPropertyValue_InContainer(Defaults, Parts);
     }
-}
-
-void AddOn(AFGBuildableConveyorLift *Lift, UStaticMesh *Mesh, const FTransform &Where)
-{
-    auto *Part = NewObject<UStaticMeshComponent>(Lift);
-    Part->SetStaticMesh(Mesh);
-    Part->SetMobility(EComponentMobility::Movable);
-    Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Part->SetupAttachment(Lift->GetRootComponent());
-    Part->SetRelativeTransform(Where);
-    Part->RegisterComponent();
-}
-
-void DressLift(AFGBuildableConveyorLift *Lift)
-{
-    const auto *AddOns = LiftAddOns.Find(Lift->GetClass());
-    if (!AddOns || !Lift->GetRootComponent())
-        return;
-    const FTransform Top = Lift->GetTopTransform();
-    AddOn(Lift, AddOns->Key, FTransform::Identity);
-    AddOn(Lift, AddOns->Key, Top);
-    // Mk.6 housings reach 225 cm above the input and 115 cm below the output: the tube shows in between.
-    const float Low = FMath::Min(0.f, float(Top.GetLocation().Z)), High = FMath::Max(0.f, float(Top.GetLocation().Z));
-    const float From = Low + 225.f, Span = High - 115.f - From;
-    if (Span < 60.f)
-        return;
-    const int32 Sections = FMath::Max(1, FMath::RoundToInt(Span / 200.f));
-    const float Height = Span / Sections;
-    for (int32 Section = 0; Section < Sections; ++Section)
-        AddOn(Lift, AddOns->Value, FTransform(FQuat::Identity, FVector(0.f, 0.f, From + Height * Section), FVector(1.f, 1.f, Height / 200.f)));
 }
 
 void CopyProperty(UClass *Owner, const TCHAR *Name, const UObject *From, UObject *To)
@@ -281,9 +267,7 @@ void UHyperbeltGameInstanceModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
         Apply(PerMinute, GameMode->GetWorld());
     });
 #if !WITH_EDITOR
-    LoadLiftAddOns();
-    SUBSCRIBE_METHOD_VIRTUAL_AFTER(AFGBuildableConveyorLift::BeginPlay, GetMutableDefault<AFGBuildableConveyorLift>(),
-                                   [](AFGBuildableConveyorLift *Lift) { DressLift(Lift); });
+    GiveLiftsTheirParts();
     SUBSCRIBE_METHOD(AFGConveyorChainActor::Factory_Tick, &SubStepChainTick);
     SUBSCRIBE_METHOD(AFGConveyorChainActor::Factory_EnqueueItem,
                      [](auto &Scope, AFGConveyorChainActor *Chain, const FInventoryItem &, float InitialOffset, float TimeDebt) {

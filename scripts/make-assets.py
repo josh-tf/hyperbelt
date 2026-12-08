@@ -128,10 +128,13 @@ for tier in TIERS:
         if unreal.get_default_object(descriptor.generated_class()).get_editor_property("mSmallIcon") != icon:
             raise RuntimeError(descriptor.get_name() + " did not keep its icon")
 
-# Lifts: the game's Mk.6 lift with each tier's add-ons (scripts/make-model.py) attached at runtime by Hyperbelt.cpp.
-# The material is the game's Mk.6 lift material with our textures and the tier's light colour (Mk.1 cyan, Mk.2 amber,
-# Mk.3 magenta). Kept at or below 1: brighter washed out to lavender in game (0.6.0).
+# Lifts: each tier's bottom housing, tube section and top housing are the game's Mk.6 parts with the tier's lights
+# (scripts/make-lift.py, into assets/derived). Hyperbelt.cpp gives each Hyperlift class a parts list with these.
+# Two materials per part: "Vanilla" is the game's own lift material with its glow in the tier colour, "Light" is ours
+# (the game's lift material with our 16 px textures). Glow kept at or below 1: brighter washed out to lavender (0.6.0).
 LIFT_GLOW = {1: (0.03, 0.65, 1.0), 2: (1.0, 0.38, 0.02), 3: (1.0, 0.02, 0.7)}
+VANILLA_LIFT = {"Bottom": "ConveyorLiftMk1/Material/MI_ConveyorLift", "Mid": "ConveyorLiftMk6/Material/MI_ConveyorLiftMid_Mk6",
+                "Top": "ConveyorLiftMk1/Material/MI_ConveyorLift"}
 lift_options = unreal.FbxImportUI()
 lift_options.import_mesh = True
 lift_options.import_as_skeletal = False
@@ -139,10 +142,11 @@ lift_options.mesh_type_to_import = unreal.FBXImportType.FBXIT_STATIC_MESH
 lift_options.import_materials = False
 lift_options.import_textures = False
 lift_options.static_mesh_import_data.combine_meshes = True
-lift_options.static_mesh_import_data.auto_generate_collision = False  # the Mk.6 underneath has collision
+lift_options.static_mesh_import_data.auto_generate_collision = True  # lifts block the player, as vanilla ones do
 lift_options.static_mesh_import_data.generate_lightmap_u_vs = False
-PARTS = ("Housing", "Tube")
-tools.import_asset_tasks([import_task("SM_Hyperlift%sMk%d.obj" % (part, tier), lift_options, unreal.FbxFactory())
+lift_options.static_mesh_import_data.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
+PARTS = ("Bottom", "Mid", "Top")
+tools.import_asset_tasks([import_task("derived/SM_Hyperlift%sMk%d.obj" % (part, tier), lift_options, unreal.FbxFactory())
                           for tier in TIERS for part in PARTS]
                          + [import_task("T_Hyperlift_%s_Mk%d.png" % (kind, tier)) for tier in TIERS
                             for kind in ("BC", "Refl", "AOMasks")]
@@ -151,7 +155,23 @@ normal = load("T_Hyperlift_N")
 normal.set_editor_property("srgb", False)
 normal.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
 unreal.EditorAssetLibrary.save_loaded_asset(normal)
+
+
+def material_instance(name, parent):
+    material = tools.create_asset(name, "/Hyperbelt", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    L.set_material_instance_parent(material, parent)
+    return material
+
+
+def finish(material):
+    L.update_material_instance(material)
+    if not unreal.EditorAssetLibrary.save_loaded_asset(material):
+        raise RuntimeError("Could not save " + material.get_name())
+    return material
+
+
 for tier in TIERS:
+    glow = unreal.LinearColor(*LIFT_GLOW[tier], 1.0)
     textures = {"Albedo": load("T_Hyperlift_BC_Mk%d" % tier), "ReflectionMap": load("T_Hyperlift_Refl_Mk%d" % tier),
                 "AOMasks": load("T_Hyperlift_AOMasks_Mk%d" % tier), "Normal": normal}
     for name in ("ReflectionMap", "AOMasks"):
@@ -160,21 +180,28 @@ for tier in TIERS:
     for texture in textures.values():
         texture.set_editor_property("filter", unreal.TextureFilter.TF_NEAREST)
         unreal.EditorAssetLibrary.save_loaded_asset(texture)
-    material = tools.create_asset("MI_HyperliftMk%d" % tier, "/Hyperbelt", unreal.MaterialInstanceConstant,
-                                  unreal.MaterialInstanceConstantFactoryNew())
-    L.set_material_instance_parent(material, unreal.EditorAssetLibrary.load_asset(base + "ConveyorLiftMk6/Material/MI_ConveyorLiftMid_Mk6"))
+    lights = material_instance("MI_HyperliftMk%d" % tier, unreal.EditorAssetLibrary.load_asset(base + VANILLA_LIFT["Mid"]))
     for name, texture in textures.items():
-        L.set_material_instance_texture_parameter_value(material, name, texture)
-    L.set_material_instance_vector_parameter_value(material, "Emissive Color", unreal.LinearColor(*LIFT_GLOW[tier], 1.0))
-    L.update_material_instance(material)
-    if not unreal.EditorAssetLibrary.save_loaded_asset(material):
-        raise RuntimeError("Could not save MI_HyperliftMk%d" % tier)
+        L.set_material_instance_texture_parameter_value(lights, name, texture)
+    L.set_material_instance_vector_parameter_value(lights, "Emissive Color", glow)
+    finish(lights)
+    recoloured = {}
     for part in PARTS:
+        path = VANILLA_LIFT[part]
+        if path not in recoloured:
+            kind = "Mid" if part == "Mid" else "Housing"
+            recoloured[path] = material_instance("MI_Hyperlift%sMk%d" % (kind, tier), unreal.EditorAssetLibrary.load_asset(base + path))
+            L.set_material_instance_vector_parameter_value(recoloured[path], "Emissive Color", glow)
+            finish(recoloured[path])
         mesh = load("SM_Hyperlift%sMk%d" % (part, tier))
         extent = mesh.get_bounds().box_extent
-        if not 85 < max(extent.x, extent.y) < 115 or extent.z < 40:
+        if not (90 < extent.x < 115 and 85 < extent.y < 115 and extent.z > 100):
             raise RuntimeError("SM_Hyperlift%sMk%d was imported with the wrong size or axes: %s" % (part, tier, extent))
-        mesh.set_material(0, material)
+        slots = [str(slot.material_slot_name) for slot in mesh.static_materials]
+        for index, slot in enumerate(slots):
+            mesh.set_material(index, lights if slot.startswith("Light") else recoloured[path])
+        if len(slots) != 2:
+            raise RuntimeError("SM_Hyperlift%sMk%d has material slots %s, expected Vanilla and Light" % (part, tier, slots))
         if not unreal.EditorAssetLibrary.save_loaded_asset(mesh):
             raise RuntimeError("Could not save SM_Hyperlift%sMk%d" % (part, tier))
 

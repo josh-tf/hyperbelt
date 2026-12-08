@@ -16,11 +16,12 @@ bash "$engine/Engine/Build/BatchFiles/Linux/Build.sh" FactoryEditor Linux Develo
 if [[ -f "$root/$plugin/$plugin.uplugin" ]] && grep -q '"CanContainContent": true' "$root/$plugin/$plugin.uplugin"; then
     # Generated content: start empty every build so nothing stale is cooked.
     python3 "$root/scripts/make-model.py"
+    python3 "$root/scripts/make-lift.py"
     rm -rf "$dest/Content"
     mkdir -p "$dest/Content"
     "$engine/Engine/Binaries/Linux/UnrealEditor-Cmd" "$project" -run=pythonscript "-script=$root/scripts/make-assets.py" \
         -unattended -nosplash -nullrhi -DDC-ForceMemoryCache
-    for asset in {Build,Desc,Recipe}_Hyper{belt,lift}Mk{1,2,3} {SM,MI}_HyperbeltMk{1,2,3} MI_HyperliftMk{1,2,3} SM_Hyperlift{Housing,Tube}Mk{1,2,3} Icons/Icon_Hyper{belt,lift}Mk{1,2,3} Research_HyperbeltMk{1,2,3} ResearchTree_Hyperbelt; do
+    for asset in {Build,Desc,Recipe}_Hyper{belt,lift}Mk{1,2,3} {SM,MI}_HyperbeltMk{1,2,3} MI_Hyperlift{,Mid,Housing}Mk{1,2,3} SM_Hyperlift{Bottom,Mid,Top}Mk{1,2,3} Icons/Icon_Hyper{belt,lift}Mk{1,2,3} Research_HyperbeltMk{1,2,3} ResearchTree_Hyperbelt; do
         [[ -f "$dest/Content/$asset.uasset" ]] || { echo "Missing generated asset: $asset" >&2; exit 1; }
     done
 fi
