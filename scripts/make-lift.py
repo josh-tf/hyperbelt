@@ -2,6 +2,7 @@
 
 Input: the Mk.6 parts exported from the game with FModel as glTF binary (see docs/lift-models.md) in vanilla/:
     SM_ConveyorLift_Bottom_01.glb, ConveyorLiftMid_Mk6_static_LOD0.glb, SM_ConveyorLift_Top_01.glb
+    and, for the icons only (scripts/make-icons.py), ConveyorLift_Connector.glb
 They are Coffee Stain's models, so vanilla/ and the derived meshes in assets/derived/ stay out of git.
 Output per tier: assets/derived/SM_Hyperlift{Bottom,Mid,Top}MkN.obj with two materials, "Vanilla" (the game's lift
 material, recoloured per tier in scripts/make-assets.py) and "Light" (the tier's added lights).
@@ -95,6 +96,12 @@ def housing_lights(faces, tier, recess_z0, recess_z1):
 ARROW_PATCH = dict(x=38.0, z0=84.0, z1=138.0)
 
 
+def winding(positions, tri):
+    """Which way a triangle on a tube side panel faces along Y (+1 or -1)."""
+    (ax, ay, az), (bx, by, bz), (cx, cy, cz) = (positions[i] for i in tri)
+    return 1 if (bz - az) * (cx - ax) - (bx - ax) * (cz - az) > 0 else -1
+
+
 def remove_arrows(positions, normals, uvs, tris):
     """Splits each tube side panel (one quad, |x| < 48.9, z 11.7..188.3) into 3 x 3 cells and maps the middle cell,
     where the arrow is printed, to the plain panel below it (|x| < 30, z 40..85), so our chevrons replace the arrow."""
@@ -106,6 +113,7 @@ def remove_arrows(positions, normals, uvs, tris):
     for side in (-1, 1):
         corners = sorted({i for t in panel for i in t if positions[i][1] * side > 0})
         # The panel's UVs are linear in x and z: fit u = a + b x and v = c + d z from its corners.
+        stock_winding = winding(positions, next(t for t in panel if positions[t[0]][1] * side > 0))
         lo, hi = min(corners, key=lambda i: positions[i][0]), max(corners, key=lambda i: positions[i][0])
         (x0, u0), (x1, u1) = (positions[lo][0], uvs[lo][0]), (positions[hi][0], uvs[hi][0])
         lo, hi = min(corners, key=lambda i: positions[i][2]), max(corners, key=lambda i: positions[i][2])
@@ -124,8 +132,9 @@ def remove_arrows(positions, normals, uvs, tris):
                 positions += [(x, side * 80.1, z) for x, z in cell]
                 normals += [(0.0, float(side), 0.0)] * 4
                 uvs += texture
-                # Wound anticlockwise seen from outside, in these (Unreal) axes, the same way as the game's triangles.
-                quad = [first, first + 1, first + 2, first + 3] if side < 0 else [first, first + 3, first + 2, first + 1]
+                quad = [first, first + 1, first + 2, first + 3]
+                if winding(positions, quad[:3]) != stock_winding:  # wound like the game's triangles it replaces
+                    quad = quad[::-1]
                 keep += [quad[:3], [quad[0], quad[2], quad[3]]]
     return positions, normals, uvs, keep
 

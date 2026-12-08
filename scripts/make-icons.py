@@ -5,6 +5,7 @@ A small software rasteriser, because the build box has no GPU or Blender. Lighti
 glows, so previews only show shape, pattern and colour. Run scripts/make-model.py and scripts/make-lift.py first.
 Usage: make-icons.py [--previews]   (icons go to assets/icons and Hyperbelt/Resources, previews to preview/)
 """
+import importlib.util
 import json
 import struct
 import sys
@@ -94,10 +95,30 @@ def load_lift_part(part, tier):
     uv = np.zeros((len(v), 2))
     uv[:len(vt) - 1] = vt[:-1]  # the game's vertices share their index with their UV; the last UV is the lights'
     base = stock_texture(glb, texture)
-    light = np.ones((1, 1, 4), np.float32)
-    light[..., :3] = np.array(TIER_LIGHTS[tier - 1]) / 255
-    return [(v, uv, tris["Vanilla"], base, np.zeros_like(base)),
-            (v, uv, tris["Light"], light, np.array([[[0, 1, 1, 1]]], np.float32))]  # lights: emissive
+    # The game's own lights (the tube's centre stripe) are the vertices its material reads as red.
+    red = vertex_red(glb)
+    glowing = [t for t in tris["Vanilla"] if all(i < len(red) and red[i] for i in t)]
+    plain = [t for t in tris["Vanilla"] if not all(i < len(red) and red[i] for i in t)]
+    return [(v, uv, plain, base, np.zeros_like(base)), (v, uv, glowing, *glow(STOCK_GLOW)),
+            (v, uv, tris["Light"], *glow(TIER_LIGHTS[tier - 1]))]
+
+
+def glow(rgb):
+    """A 1 px texture and mask for a lit surface."""
+    texel = np.ones((1, 1, 4), np.float32)
+    texel[..., :3] = np.array(rgb) / 255
+    return texel, np.array([[[0, 1, 1, 1]]], np.float32)  # emissive
+
+
+def vertex_red(glb):
+    """Per vertex: is its vertex colour pure red (how the game's lift material marks lit parts)."""
+    data = (root / "vanilla" / glb).read_bytes()
+    length = struct.unpack_from("<I", data, 12)[0]
+    gltf, blob = json.loads(data[20:20 + length]), 20 + length + 8
+    accessor = gltf["accessors"][gltf["meshes"][0]["primitives"][0]["attributes"]["_UE_COLOR_0"]]
+    view = gltf["bufferViews"][accessor["bufferView"]]
+    start, stride = blob + view.get("byteOffset", 0) + accessor.get("byteOffset", 0), view.get("byteStride") or 4
+    return [data[start + i * stride] > 200 and data[start + i * stride + 1] < 50 for i in range(accessor["count"])]
 
 
 def load_lift(tier, height=600):
@@ -108,12 +129,33 @@ def load_lift(tier, height=600):
     for part, zs, rotation in (("Bottom", [0], FLAT), ("Mid", range(200, height - 100, 200), FLAT), ("Top", [height], turn)):
         for mesh in load_lift_part(part, tier):
             meshes += [(mesh[0] @ rotation.T + [0, 0, z], *mesh[1:]) for z in zs]
+    # The bellows connector the game puts in each opening (x 0..100 from the opening's rim at x = 100).
+    # Inside, the game fades it to black so the opening looks dark; a black cap just behind its mouth (last rib at
+    # 88 cm, inner opening |y| < 72, z -14..124) does the same here.
+    cap = (np.array([[188, -76, -18], [188, 76, -18], [188, 76, 128], [188, -76, 128]], float), np.zeros((4, 2)),
+           [(0, 1, 2), (0, 2, 3), (0, 2, 1), (0, 3, 2)], np.array([[[0, 0, 0, 1]]], np.float32), np.zeros((1, 1, 4), np.float32))
+    for z, rotation in ((0, FLAT), (height, turn)):
+        meshes.append(((CONNECTOR[0] + [100, 0, 0]) @ rotation.T + [0, 0, z], *CONNECTOR[1:]))
+        meshes.append((cap[0] @ rotation.T + [0, 0, z], *cap[1:]))
     return meshes
 
 
+def load_connector():
+    spec = importlib.util.spec_from_file_location("make_lift", root / "scripts" / "make-lift.py")
+    make_lift = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(make_lift)
+    positions, _, uvs, tris = make_lift.read_glb(root / "vanilla" / "ConveyorLift_Connector.glb")
+    base = stock_texture("ConveyorLift_Connector.glb", "TX_ConveyorConnectior_Albedo")
+    # Into the OBJ axes the other parts use (Y negated, which flips winding), and OBJ's flipped V.
+    return (np.array(positions) * [1, -1, 1], np.array([(u, 1 - v) for u, v in uvs]), [(a, c, b) for a, b, c in tris],
+            base, np.zeros_like(base))
+
+
 TIER_LIGHTS = [(40, 215, 255), (255, 170, 30), (255, 50, 200)]  # scripts/make-model.py TIER_COLOURS
+STOCK_GLOW = (255, 140, 40)  # the Mk.6 lift's own orange lights
 FLAT = np.eye(3)
 TIERS = {tier: load_tier(tier) for tier in (1, 2, 3)}
+CONNECTOR = load_connector()
 LIFTS = {tier: load_lift(tier) for tier in TIERS}
 
 
@@ -184,7 +226,7 @@ for tier in TIERS:
     save_png(icons / ("Icon_HyperbeltMk%d.png" % tier), render([(tier, FLAT, (0, 0, 0), 1)], w=256, h=256, **CORNER))
     # Like the game's lift icons: the whole lift upright, seen from just above, between its two openings.
     save_png(icons / ("Icon_HyperliftMk%d.png" % tier),
-             render([(("lift", tier), FLAT, (0, 0, 0), 1)], (1900, -1500, 1250), (0, 0, 330), 21, 256, 256))
+             render([(("lift", tier), FLAT, (0, 0, 0), 1)], (1900, -1500, 1250), (0, 0, 330), 23, 256, 256))
 # The research tree's icon in the MAM, and the mod icon: all three tiers together.
 save_png(icons / "Icon_HyperbeltResearch.png", render(THREE, (100 - 700, -700, 560), (100, 0, -5), 33, 256, 256))
 
