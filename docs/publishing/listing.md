@@ -1,0 +1,49 @@
+<img alt="Hyperbelt" src="https://raw.githubusercontent.com/josh-tf/hyperbelt/main/docs/media/banner.png" width="860">
+
+**Belts and lifts as fast as your factory needs.**
+
+Three new tiers of conveyor belt and lift, built on the game's Mk.6 with their own lights. You set how fast each tier runs in every save, from 1,200 up to 120,000 items a minute, and nothing gets lost on the way.
+
+## What you get
+
+- **Hyperbelt Mk.1 to Mk.3:** belts that default to 2,400, 10,000 and 30,000 items a minute.
+- **Hyperlift Mk.1 to Mk.3:** matching lifts at the same speeds.
+- **Per-save speed sliders:** pause menu > Session Settings, one slider per tier.
+
+Unlocks through the **Hyperbelt** research tree in the MAM.
+
+## How it's different
+
+Most belt-speed mods raise a belt's speed and let the game cope. At high speeds it can't: items skip, vanish or jam. Some mods tick the whole factory faster instead, which costs frame rate across the entire save.
+
+Hyperbelt does neither. It steps only the fast belts and the buildings on their ends several times a frame, using the game's own belt code, so each step moves items no further than a vanilla Mk.6 does. You get:
+
+- **No lost items**, even at 120,000 a minute.
+- **Performance that scales with your fast belts**, not your factory size. Belts at vanilla speeds cost nothing extra.
+- **Vanilla behaviour everywhere else.** Splitters, mergers and machines work as normal.
+
+## Quick start
+
+1. Research **Hyperbelt Mk.1** in the MAM.
+2. Build a Hyperbelt or Hyperlift from the build menu, next to the Mk.6 belt and lift.
+3. Turn a tier up or down in pause menu > **Session Settings**.
+
+| Tier | Default speed | Cost per piece |
+| --- | --- | --- |
+| Mk.1 | 2,400 / min | 1 Encased Industrial Beam |
+| Mk.2 | 10,000 / min | 1 Alclad Aluminum Sheet |
+| Mk.3 | 30,000 / min | 1 Alclad Aluminum Sheet, 1 Aluminum Casing |
+
+Belts at or below 2,400 a minute run exactly as the game runs them. Faster belts cost the host a little CPU each, more the faster they run; the rest of the factory is untouched.
+
+## Compatibility
+
+Built for Satisfactory 1.2.6 (CL520140) with SML 3.12.1. Windows client; use the same mod version on host and clients. Compatible with [Teleport Logistics](https://ficsit.app/mod/TeleportLogistics). Beta: keep a backup of your saves.
+
+## Learn more
+
+[Source and docs](https://github.com/josh-tf/hyperbelt) · [Report a problem](https://github.com/josh-tf/hyperbelt/issues)
+
+## Credits
+
+Belt and lift models are the game's own Mk.6 parts with per-tier lights. Satisfactory and FICSIT belong to Coffee Stain; this is an unofficial mod.
