@@ -1,8 +1,8 @@
 {
   "FileVersion": 3,
   "Version": 0,
-  "VersionName": "0.8.1",
-  "SemVersion": "0.8.1",
+  "VersionName": "0.8.2",
+  "SemVersion": "0.8.2",
   "FriendlyName": "Hyperbelt",
   "Description": "Three tiers of conveyor belt and lift with speeds you set per save (pause menu > Session Settings), up to 30,000 items per minute and beyond, without losing items. Performance: once a fast tier is built, the game simulates the whole factory more often, which costs frame rate.",
   "CreatedBy": "josh-tf",

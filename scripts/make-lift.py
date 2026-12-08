@@ -10,7 +10,7 @@ Positions below are Unreal cm (X forward, Y right, Z up), probed from the real m
   housings: the opening faces +X; flat rim around it at X = 100 (|Y| 86..92 beside it, Z 140..160 above it);
             flat back panel at X = -92.4, |Y| < 30, split by raised slats; main recess Z 36..108 (bottom housing),
             Z 0..76 (top housing)
-  tube:     flat panels at |Y| = 80.1 for |X| < 45, each with the game's white arrow (in its texture) at Z 93..128; ridges at |X| = 94.8 for |Y| 45..60 and |Y| = 85 for |X| 57..66
+  tube:     flat panels at |Y| = 80.1 for |X| < 45, its texture prints a white arrow at Z 93..128 (replaced, see remove_arrows); ridges at |X| = 94.8 for |Y| 45..60 and |Y| = 85 for |X| 57..66
 """
 import json
 import struct
@@ -90,16 +90,60 @@ def housing_lights(faces, tier, recess_z0, recess_z1):
         chevron(faces, lambda u, z: (xs, u, z), (-1, 0, 0), bottom + i * pitch, size, size, 7.0, 7.0)
 
 
+# Where the game's white arrow is printed on the tube's side panels (TX_ConveyorLift_Mk6_BC, through the panel UVs:
+# z 93.3..128.0, |x| < 34.7). remove_arrows() gives this patch a plain bit of the same panel instead.
+ARROW_PATCH = dict(x=38.0, z0=84.0, z1=138.0)
+
+
+def remove_arrows(positions, normals, uvs, tris):
+    """Splits each tube side panel (one quad, |x| < 48.9, z 11.7..188.3) into 3 x 3 cells and maps the middle cell,
+    where the arrow is printed, to the plain panel below it (|x| < 30, z 40..85), so our chevrons replace the arrow."""
+    panel = [t for t in tris if all(abs(abs(positions[i][1]) - 80.1) < 0.05 and 11 < positions[i][2] < 189 for i in t)
+             and max(positions[i][2] for i in t) - min(positions[i][2] for i in t) > 100]
+    assert len(panel) == 4, "the tube's side panels changed shape (%d triangles)" % len(panel)
+    keep = [t for t in tris if t not in panel]
+    positions, normals, uvs = list(positions), list(normals), list(uvs)
+    for side in (-1, 1):
+        corners = sorted({i for t in panel for i in t if positions[i][1] * side > 0})
+        # The panel's UVs are linear in x and z: fit u = a + b x and v = c + d z from its corners.
+        lo, hi = min(corners, key=lambda i: positions[i][0]), max(corners, key=lambda i: positions[i][0])
+        (x0, u0), (x1, u1) = (positions[lo][0], uvs[lo][0]), (positions[hi][0], uvs[hi][0])
+        lo, hi = min(corners, key=lambda i: positions[i][2]), max(corners, key=lambda i: positions[i][2])
+        (z0, v0), (z1, v1) = (positions[lo][2], uvs[lo][1]), (positions[hi][2], uvs[hi][1])
+        uv_at = lambda x, z: (u0 + (x - x0) * (u1 - u0) / (x1 - x0), v0 + (z - z0) * (v1 - v0) / (z1 - z0))
+        p = ARROW_PATCH
+        xs, zs = [-48.9, -p["x"], p["x"], 48.9], [11.7, p["z0"], p["z1"], 188.3]
+        for i in range(3):
+            for j in range(3):
+                cell = [(xs[a], zs[b]) for a, b in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]
+                if (i, j) == (1, 1):  # the arrow: plain panel from lower down, slightly squeezed
+                    texture = [uv_at(x * 30 / p["x"], 40 + (z - p["z0"]) * 45 / (p["z1"] - p["z0"])) for x, z in cell]
+                else:
+                    texture = [uv_at(x, z) for x, z in cell]
+                first = len(positions)
+                positions += [(x, side * 80.1, z) for x, z in cell]
+                normals += [(0.0, float(side), 0.0)] * 4
+                uvs += texture
+                # Wound anticlockwise seen from outside, in these (Unreal) axes, the same way as the game's triangles.
+                quad = [first, first + 1, first + 2, first + 3] if side < 0 else [first, first + 3, first + 2, first + 1]
+                keep += [quad[:3], [quad[0], quad[2], quad[3]]]
+    return positions, normals, uvs, keep
+
+
 def tube_lights(faces, tier):
     for side in (-1, 1):
-        # Laid over the game's white arrow on the side panel, 1 cm larger all round so none of the white shows: the
-        # arrow itself glows in the tier's colour. Measured from TX_ConveyorLift_Mk6_BC through the panel's UVs:
-        # z 93.3..128.0, half-width 34.7, legs 16.9 wide at the bottom, notch apex at z 117.1.
+        # 1, 2 or 3 nested chevrons where the game's arrow was, the same style as on the housings.
         ys = side * (80.1 + PROUD)
-        chevron(faces, lambda u, z: (u, ys, z), (0, side, 0), 92.3, 35.7, 36.7, 18.9, 12.9)
-        if tier >= 2:  # Mk.2+: strips along the side ridges
+        size, pitch = 24.0, 13.0
+        bottom = (ARROW_PATCH["z0"] + ARROW_PATCH["z1"] - size - (tier - 1) * pitch) / 2
+        for i in range(tier):
+            chevron(faces, lambda u, z: (u, ys, z), (0, side, 0), bottom + i * pitch, size, size, 8.0, 8.0)
+        # Strips along the ridges either side of the front and back faces (flat at |x| = 94.8 for |y| 45..60):
+        # Mk.2 one per ridge, Mk.3 a double line.
+        strips = {1: [], 2: [(49.5, 55.5)], 3: [(46.5, 50.5), (54.5, 58.5)]}[tier]
+        for y0, y1 in strips:
             for ys2 in (-1, 1):
-                box(faces, *sorted((side * 94.0, side * (94.8 + PROUD + 0.6))), *sorted((ys2 * 49.5, ys2 * 55.5)), 12, 188)
+                box(faces, *sorted((side * 94.0, side * (94.8 + PROUD + 0.6))), *sorted((ys2 * y0, ys2 * y1)), 12, 188)
         if tier == 3:  # Mk.3: and along the front and back ridges
             for xs in (-1, 1):
                 box(faces, *sorted((xs * 59.0, xs * 64.0)), *sorted((side * 84.2, side * (85.0 + PROUD + 0.6))), 12, 188)
@@ -112,6 +156,8 @@ LIGHTS = {"Bottom": lambda f, t: housing_lights(f, t, 36, 108), "Mid": tube_ligh
 
 def write(path, part, tier):
     positions, normals, uvs, tris = read_glb(vanilla / (PARTS[part] + ".glb"))
+    if part == "Mid":
+        positions, normals, uvs, tris = remove_arrows(positions, normals, uvs, tris)
     lights = []
     LIGHTS[part](lights, tier)
     # OBJ: the importer turns Unreal's left-handed axes into its right-handed ones by negating Y.

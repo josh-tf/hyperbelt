@@ -1,9 +1,11 @@
-"""Renders the build menu icons, the mod icon and preview images from the generated models. Needs numpy.
+"""Renders the build menu icons, the mod icon and preview images from the generated models. Needs numpy and Pillow
+(uv run --with numpy --with pillow scripts/make-icons.py).
 
 A small software rasteriser, because the build box has no GPU or Blender. Lighting is flat and nothing
-glows, so previews only show shape, pattern and colour. Run scripts/make-model.py first.
+glows, so previews only show shape, pattern and colour. Run scripts/make-model.py and scripts/make-lift.py first.
 Usage: make-icons.py [--previews]   (icons go to assets/icons and Hyperbelt/Resources, previews to preview/)
 """
+import json
 import struct
 import sys
 import zlib
@@ -53,10 +55,66 @@ def load_tier(tier, part="Hyperbelt"):
             load_png(assets / ("T_%s_MREO_Mk%d.png" % (part, tier))))
 
 
-TIERS = {tier: load_tier(tier) for tier in (1, 2, 3)}
-LIFTS = {tier: load_tier(tier, "HyperliftIcon") for tier in TIERS}  # whole lifts, scripts/make-model.py
-UPRIGHT = np.array([[0, 0, -1], [0, 1, 0], [1, 0, 0]], float)  # belt running straight up, surface facing -X
+def stock_texture(glb, name):
+    """A texture embedded in one of the game's exported lift parts (vanilla/, see docs/lift-models.md), as float RGBA.
+    The game paints a lift's near-white areas orange through a mask we don't have, so those become paint (alpha 0)."""
+    import io
+    from PIL import Image
+    data = (root / "vanilla" / glb).read_bytes()
+    length = struct.unpack_from("<I", data, 12)[0]
+    gltf, blob = json.loads(data[20:20 + length]), 20 + length + 8
+    image = next(i for i in gltf["images"] if i["name"] == name)
+    view = gltf["bufferViews"][image["bufferView"]]
+    start = blob + view.get("byteOffset", 0)
+    rgba = np.asarray(Image.open(io.BytesIO(data[start:start + view["byteLength"]])).convert("RGBA"), np.float32) / 255
+    rgb = rgba[..., :3]
+    paint = (rgb.min(-1) > 0.72) & (rgb.max(-1) - rgb.min(-1) < 0.08)
+    rgba[..., 3] = np.where(paint, 0, 1)
+    return rgba
+
+
+def load_lift_part(part, tier):
+    """A Hyperlift part from scripts/make-lift.py as two meshes: the game's lift with its texture, and our lights."""
+    glb, texture = {"Bottom": ("SM_ConveyorLift_Bottom_01.glb", "TX_ConveyorLift_Albedo"),
+                    "Mid": ("ConveyorLiftMid_Mk6_static_LOD0.glb", "TX_ConveyorLift_Mk6_BC"),
+                    "Top": ("SM_ConveyorLift_Top_01.glb", "TX_ConveyorLift_Albedo")}[part]
+    v, vt, tris, material = [], [], {"Vanilla": [], "Light": []}, None
+    for line in open(assets / "derived" / ("SM_Hyperlift%sMk%d.obj" % (part, tier))):
+        p = line.split()
+        if p[:1] == ["v"]:
+            v.append([float(x) for x in p[1:]])
+        elif p[:1] == ["vt"]:
+            vt.append([float(x) for x in p[1:]])
+        elif p[:1] == ["usemtl"]:
+            material = p[1]
+        elif p[:1] == ["f"]:
+            q = [int(x.split("/")[0]) - 1 for x in p[1:]]
+            tris[material] += [(q[0], q[i], q[i + 1]) for i in range(1, len(q) - 1)]
+    v = np.array(v)
+    uv = np.zeros((len(v), 2))
+    uv[:len(vt) - 1] = vt[:-1]  # the game's vertices share their index with their UV; the last UV is the lights'
+    base = stock_texture(glb, texture)
+    light = np.ones((1, 1, 4), np.float32)
+    light[..., :3] = np.array(TIER_LIGHTS[tier - 1]) / 255
+    return [(v, uv, tris["Vanilla"], base, np.zeros_like(base)),
+            (v, uv, tris["Light"], light, np.array([[[0, 1, 1, 1]]], np.float32))]  # lights: emissive
+
+
+def load_lift(tier, height=600):
+    """A whole Hyperlift posed like the game's lift icons: bottom housing opening to +X, tube sections every 200 cm,
+    top housing at height turned to open to -Y (game part origins)."""
+    meshes = []
+    turn = np.array([[0, 1, 0], [-1, 0, 0], [0, 0, 1]], float)  # +X to -Y
+    for part, zs, rotation in (("Bottom", [0], FLAT), ("Mid", range(200, height - 100, 200), FLAT), ("Top", [height], turn)):
+        for mesh in load_lift_part(part, tier):
+            meshes += [(mesh[0] @ rotation.T + [0, 0, z], *mesh[1:]) for z in zs]
+    return meshes
+
+
+TIER_LIGHTS = [(40, 215, 255), (255, 170, 30), (255, 50, 200)]  # scripts/make-model.py TIER_COLOURS
 FLAT = np.eye(3)
+TIERS = {tier: load_tier(tier) for tier in (1, 2, 3)}
+LIFTS = {tier: load_lift(tier) for tier in TIERS}
 
 
 def render(objects, eye, target, fov, w, h, background=None, paint=(1.0, 0.42, 0.08), ss=3):
@@ -71,8 +129,9 @@ def render(objects, eye, target, fov, w, h, background=None, paint=(1.0, 0.42, 0
     focal = (H / 2) / np.tan(np.radians(fov) / 2)
     light = np.array([0.35, -0.45, 0.82]) / np.linalg.norm([0.35, -0.45, 0.82])
     for tier, rotation, offset, segments in objects:
-        verts, uv, tris, base, masks = TIERS[tier] if isinstance(tier, int) else LIFTS[tier[1]]
-        for segment in range(segments):
+        for verts, uv, tris, base, masks, segment in (
+                [(*TIERS[tier], i) for i in range(segments)] if isinstance(tier, int) else [(*m, 0) for m in LIFTS[tier[1]]]):
+            th, tw = base.shape[:2]
             P = (verts + [200 * segment, 0, 0]) @ rotation.T + offset
             C = (P - eye) @ camera
             sx, sy = W / 2 + C[:, 0] / C[:, 2] * focal, H / 2 - C[:, 1] / C[:, 2] * focal
@@ -98,7 +157,7 @@ def render(objects, eye, target, fov, w, h, background=None, paint=(1.0, 0.42, 0
                     continue
                 u = (wa * uv[a, 0] / C[a, 2] + wb * uv[b, 0] / C[b, 2] + wc * uv[c, 0] / C[c, 2]) * z
                 v = 1 - (wa * uv[a, 1] / C[a, 2] + wb * uv[b, 1] / C[b, 2] + wc * uv[c, 1] / C[c, 2]) * z
-                tx, ty = np.clip((u * 512).astype(int), 0, 511), (v * 512).astype(int) % 512
+                tx, ty = np.clip((u * tw).astype(int), 0, tw - 1), (v * th).astype(int) % th
                 texel, mask = base[ty, tx], masks[ty, tx]
                 albedo = texel[..., :3] ** 2.2
                 albedo = np.where(texel[..., 3:4] < 0.5, albedo * np.array(paint), albedo)
@@ -119,13 +178,13 @@ def render(objects, eye, target, fov, w, h, background=None, paint=(1.0, 0.42, 0
 
 icons = assets / "icons"
 # Same framing as the game's belt icons: one short piece seen from a front corner, with a margin around it.
-CORNER = dict(eye=(100 - 700, -700, 560), target=(100, 0, -5), fov=17)
+CORNER = dict(eye=(100 - 620, -620, 900), target=(100, 0, -10), fov=15)
 THREE = [(tier, FLAT, (0, (2 - tier) * 215, 0), 1) for tier in TIERS]  # Mk.1 nearest the camera
 for tier in TIERS:
     save_png(icons / ("Icon_HyperbeltMk%d.png" % tier), render([(tier, FLAT, (0, 0, 0), 1)], w=256, h=256, **CORNER))
-    # Like the game's lift icons: the whole lift upright, seen from a front corner.
+    # Like the game's lift icons: the whole lift upright, seen from just above, between its two openings.
     save_png(icons / ("Icon_HyperliftMk%d.png" % tier),
-             render([(("lift", tier), FLAT, (0, 0, 0), 1)], (-1500, -1900, 1100), (0, 0, 420), 25, 256, 256))
+             render([(("lift", tier), FLAT, (0, 0, 0), 1)], (1900, -1500, 1250), (0, 0, 330), 21, 256, 256))
 # The research tree's icon in the MAM, and the mod icon: all three tiers together.
 save_png(icons / "Icon_HyperbeltResearch.png", render(THREE, (100 - 700, -700, 560), (100, 0, -5), 33, 256, 256))
 
