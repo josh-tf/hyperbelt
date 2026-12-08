@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Usage: build.sh [Hyperbelt]. Builds that plugin for the Windows client with the toolchain in
+# Usage: build.sh [Hyperbelt]. Builds that plugin for the Windows client and the Windows and Linux
+# dedicated servers, merged into one zip, with the toolchain in
 # ~/development/satisfactory/.toolchains (see that repo's scripts/build-linux.sh).
 set -euo pipefail
 ulimit -c 0
@@ -28,7 +29,8 @@ if [[ -f "$root/$plugin/$plugin.uplugin" ]] && grep -q '"CanContainContent": tru
 fi
 bash "$engine/Engine/Build/BatchFiles/RunUAT.sh" "-ScriptsForProject=$project" PackagePlugin "-project=$project" \
     -DLCName=$plugin -clientconfig=Shipping -serverconfig=Shipping -utf8output -build -nocompileeditor \
-    -ubtargs=-MaxParallelActions=8 -platform=Win64
+    -ubtargs=-MaxParallelActions=8 -platform=Win64 -server -serverplatform=Win64+Linux -merge
 mkdir -p "$root/dist"
-cp "$T/sml-project/Saved/ArchivedPlugins/$plugin/$plugin-Windows.zip" "$root/dist/"
-echo "Package: $root/dist/$plugin-Windows.zip"
+rm -f "$T/sml-project/Saved/ArchivedPlugins/$plugin/"*.zip.old
+cp "$T/sml-project/Saved/ArchivedPlugins/$plugin/$plugin.zip" "$root/dist/"
+echo "Package: $root/dist/$plugin.zip"

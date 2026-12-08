@@ -40,7 +40,7 @@ Belts at or below 2,400 a minute run exactly as the game runs them. Faster belts
 
 ## Compatibility
 
-Built for Satisfactory 1.2.6 (CL520140) with SML 3.12.1. Windows client; use the same mod version on host and clients. Compatible with [Teleport Logistics](https://ficsit.app/mod/TeleportLogistics). Beta: keep a backup of your saves.
+Built for Satisfactory 1.2.6 (CL520140) with SML 3.12.1. Windows client, plus Windows and Linux dedicated servers (servers untested so far); use the same mod version on host and clients. Compatible with [Teleport Logistics](https://ficsit.app/mod/TeleportLogistics). Beta: keep a backup of your saves.
 
 ## Learn more
 

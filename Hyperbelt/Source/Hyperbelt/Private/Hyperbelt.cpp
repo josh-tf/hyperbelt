@@ -36,6 +36,8 @@
 #include <atomic>
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
+#elif PLATFORM_LINUX
+#include <dlfcn.h>
 #endif
 
 DEFINE_LOG_CATEGORY_STATIC(LogHyperbelt, Log, All);
@@ -225,6 +227,9 @@ void FindSubStepCounters()
         CurrentSubStep = reinterpret_cast<uint8 *>(GetProcAddress(Game, "?mCurrentSubStep@AFGBuildableSubsystem@@0EA"));
         CurrentSubStepMax = reinterpret_cast<uint8 *>(GetProcAddress(Game, "?mCurrentSubStepMax@AFGBuildableSubsystem@@0EA"));
     }
+#elif PLATFORM_LINUX
+    CurrentSubStep = static_cast<uint8 *>(dlsym(RTLD_DEFAULT, "_ZN21AFGBuildableSubsystem15mCurrentSubStepE"));
+    CurrentSubStepMax = static_cast<uint8 *>(dlsym(RTLD_DEFAULT, "_ZN21AFGBuildableSubsystem18mCurrentSubStepMaxE"));
 #endif
     if (!CurrentSubStep || !CurrentSubStepMax)
     {
