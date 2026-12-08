@@ -68,6 +68,8 @@ def vanilla_png(name):
     return np.asarray(Image.open(root / "vanilla" / "textures" / (name + ".png")).convert("RGBA"), np.float32) / 255
 
 
+# The lift parts' own metallic/roughness maps aren't exported: painted metal, moderately rough, all over.
+PAINTED_METAL = np.array([[[0.6, 0.45, 0, 1]]], np.float32)
 BEZEL = np.array([[[24 / 255, 25 / 255, 28 / 255, 1]]], np.float32), np.array([[[1, 0.47, 0, 1]]], np.float32)
 
 
@@ -89,8 +91,8 @@ def load_belt(tier):
     across = np.linspace(0, 1, 128)[None, :, None]
     colour = np.array(TIER_LIGHTS[tier - 1]) / 255
     noise = np.repeat(vanilla_png("NoiseStorm")[:64, ::4, :1], 4, axis=0)  # stretched 16:1 into streaks along the belt
-    streaks = 1 + 0.35 * (noise - noise.mean())
-    strip = np.dstack([np.clip((colour + (1 - colour) * (0.3 + 0.6 * across ** 2)) * streaks, 0, 1), np.ones((256, 128, 1))])
+    streaks = 1 + 0.12 * (noise - noise.mean())
+    strip = np.dstack([np.clip((colour + (1 - colour) * (0.68 + 0.3 * across ** 2)) * streaks, 0, 1), np.ones((256, 128, 1))])
     strip_masks = np.zeros((256, 128, 4), np.float32)
     strip_masks[..., 1:3] = 0.2, 0.65  # smooth, and only partly self-lit so the light still shapes it
     return [(v, uv, tris.get("Belt", []), base, masks), (v, uv, strip_tris, strip.astype(np.float32), strip_masks),
@@ -127,7 +129,7 @@ def load_lift_part(part, tier):
     glowing = [t for t in tris.get("Vanilla", []) if all(i < len(red) and red[i] for i in t)]
     plain = [t for t in tris.get("Vanilla", []) if not all(i < len(red) and red[i] for i in t)]
     # In game the stock lights take the tier's colour too (scripts/make-assets.py, LIFT_GLOW).
-    return [(v, uv, plain, base, np.zeros_like(base)), (v, uv, glowing, *glow(TIER_LIGHTS[tier - 1])),
+    return [(v, uv, plain, base, PAINTED_METAL), (v, uv, glowing, *glow(TIER_LIGHTS[tier - 1])),
             (v, uv, tris.get("Light", []), *glow(TIER_LIGHTS[tier - 1])), (v, uv, tris.get("Bezel", []), *BEZEL)]
 
 
@@ -149,11 +151,11 @@ def vertex_red(glb):
     return [data[start + i * stride] > 200 and data[start + i * stride + 1] < 50 for i in range(accessor["count"])]
 
 
-def load_lift(tier, height=600):
+def load_lift(tier, height=800):
     """A whole Hyperlift posed like the game's lift icons: bottom housing opening to +X, tube sections every 200 cm,
     top housing at height turned to open to -Y (game part origins)."""
     meshes = []
-    turn = np.array([[0, 1, 0], [-1, 0, 0], [0, 0, 1]], float)  # +X to -Y
+    turn = TOP_TURN
     for part, zs, rotation in (("Bottom", [0], FLAT), ("Mid", range(200, height - 100, 200), FLAT), ("Top", [height], turn)):
         for mesh in load_lift_part(part, tier):
             meshes += [(mesh[0] @ rotation.T + [0, 0, z], *mesh[1:]) for z in zs]
@@ -176,11 +178,14 @@ def load_connector():
     base = stock_texture("ConveyorLift_Connector.glb", "TX_ConveyorConnectior_Albedo")
     # Into the OBJ axes the other parts use (Y negated, which flips winding), and OBJ's flipped V.
     return (np.array(positions) * [1, -1, 1], np.array([(u, 1 - v) for u, v in uvs]), [(a, c, b) for a, b, c in tris],
-            base, np.zeros_like(base))
+            base, PAINTED_METAL)
 
 
 TIER_LIGHTS = [(40, 215, 255), (255, 170, 30), (255, 50, 200)]  # scripts/make-model.py TIER_COLOURS
 FLAT = np.eye(3)
+# As in the game's lift icon: the top housing turned half round, so the openings face opposite ways (a quarter turn
+# either way fits its silhouette worse).
+TOP_TURN = np.diag([-1.0, -1.0, 1.0])
 TIERS = {tier: load_belt(tier) for tier in (1, 2, 3)}
 CONNECTOR = load_connector()
 LIFTS = {tier: load_lift(tier) for tier in TIERS}
@@ -196,18 +201,27 @@ def render(objects, eye, target, fov, w, h, background=None, paint=(1.0, 0.42, 0
     camera = np.stack([right, np.cross(right, f), f]).T
     colour, alpha, depth = np.zeros((H, W, 3), np.float32), np.zeros((H, W), np.float32), np.full((H, W), np.inf, np.float32)
     focal = (H / 2) / np.tan(np.radians(fov) / 2)
-    light = np.array([0.35, -0.45, 0.82]) / np.linalg.norm([0.35, -0.45, 0.82])
+    # Studio lighting like the game's icons: a soft environment (bright above, dark below) that metal reflects, a key
+    # light from above the camera's right and a weaker fill from its left.
+    back = -f
+    key = right * 0.55 + np.array([0, 0, 0.75]) + back * 0.45
+    key /= np.linalg.norm(key)
+    reach = np.linalg.norm(target - eye)
+    lamp = target + key * 600  # the key is a lamp 6 m off, so surfaces darken away from it as in the game's icons
+    fill = right * -0.8 + np.array([0, 0, 0.15]) + back * 0.4
+    fill /= np.linalg.norm(fill)
     for tier, rotation, offset, segments in objects:
         for verts, uv, tris, base, masks, segment in (
                 [(*m, i) for m in TIERS[tier] for i in range(segments)] if isinstance(tier, int) else [(*m, 0) for m in LIFTS[tier[1]]]):
             th, tw = base.shape[:2]
-            P = (verts + [200 * segment, 0, 0]) @ rotation.T + offset
+            # The models are in OBJ axes (Unreal's Y negated); back to Unreal's, which mirrors, so normals flip below.
+            P = ((verts + [200 * segment, 0, 0]) @ rotation.T + offset) * [1, -1, 1]
             C = (P - eye) @ camera
             sx, sy = W / 2 + C[:, 0] / C[:, 2] * focal, H / 2 - C[:, 1] / C[:, 2] * focal
             for a, b, c in tris:
                 if min(C[a, 2], C[b, 2], C[c, 2]) < 1:
                     continue
-                n = np.cross(P[b] - P[a], P[c] - P[a])
+                n = np.cross(P[c] - P[a], P[b] - P[a])
                 n /= np.linalg.norm(n)
                 if np.dot(n, P[a] - eye) > 0:
                     continue  # facing away
@@ -227,16 +241,38 @@ def render(objects, eye, target, fov, w, h, background=None, paint=(1.0, 0.42, 0
                 u = (wa * uv[a, 0] / C[a, 2] + wb * uv[b, 0] / C[b, 2] + wc * uv[c, 0] / C[c, 2]) * z
                 v = 1 - (wa * uv[a, 1] / C[a, 2] + wb * uv[b, 1] / C[b, 2] + wc * uv[c, 1] / C[c, 2]) * z
                 tx, ty = np.clip((u * tw).astype(int), 0, tw - 1), (v * th).astype(int) % th
-                texel, mask = base[ty, tx], masks[ty, tx]
+                mh, mw = masks.shape[:2]
+                texel, mask = base[ty, tx], masks[ty * mh // th, tx * mw // tw]  # masks may be smaller (one texel)
                 albedo = texel[..., :3] ** 2.2
                 albedo = np.where(texel[..., 3:4] < 0.5, albedo * np.array(paint), albedo)
-                facing = max(np.dot(n, light), 0)
-                shine = mask[..., 0:1] * (1 - mask[..., 1:2]) * 0.12 * facing ** 6
+                # Per pixel: where it is, which way the camera sees it, and what it mirrors.
+                world = (wa[..., None] * P[a] / C[a, 2] + wb[..., None] * P[b] / C[b, 2] + wc[..., None] * P[c] / C[c, 2]) * z[..., None]
+                view = eye - world
+                view /= np.linalg.norm(view, axis=-1, keepdims=True)
+                ndv = np.clip(view @ n, 0, 1)[..., None]
+                r = 2 * ndv * n - view
+                painted = texel[..., 3:4] < 0.5  # FICSIT paint is a metallic finish
+                metal = np.where(painted, 0.85, mask[..., 0:1])
+                rough = np.clip(np.where(painted, 0.35, mask[..., 1:2]), 0.08, 1)
+                gloss = 1 - rough
+                sky = 0.3 + 0.9 * (0.5 + 0.5 * r[..., 2:3]) ** 1.3
+                to_lamp = lamp - world
+                near = (600 / np.linalg.norm(to_lamp, axis=-1, keepdims=True)) ** 2
+                to_lamp /= np.linalg.norm(to_lamp, axis=-1, keepdims=True)
+                highlight = 1.6 * near * np.clip((r * to_lamp).sum(-1, keepdims=True), 0, 1) ** (4 + 160 * gloss ** 2) \
+                    + 0.5 * np.clip(r @ fill, 0, 1)[..., None] ** (4 + 80 * gloss ** 2)
+                f0 = 0.04 + (albedo - 0.04) * metal
+                fresnel = f0 + (1 - f0) * (1 - ndv) ** 5 * gloss
+                reflected = (sky * (0.35 + 0.65 * gloss) * (0.55 + 0.45 * near) + highlight * gloss) * fresnel
+                diffuse = albedo * (1 - metal * 0.85) * (0.28 + 0.22 * (0.5 + 0.5 * n[2])
+                                                        + 0.75 * near * np.clip(to_lamp @ n, 0, 1)[..., None]
+                                                        + 0.3 * max(np.dot(n, fill), 0))
                 # Lights are unshaded and as bright as their hue allows, so amber stays amber instead of clipping
                 # to yellow.
                 emit = mask[..., 2:3]
-                shaded = (albedo * (0.30 + 0.75 * facing) + shine) * (1 - emit) \
-                    + albedo / np.maximum(albedo.max(-1, keepdims=True), 1e-6) * emit
+                # The game's icons fall off into the distance: nearer surfaces are brighter.
+                depth_light = np.clip(1 + 2.4 * (reach - np.linalg.norm(world - eye, axis=-1, keepdims=True)) / reach, 0.6, 1.25)
+                shaded = (diffuse + reflected) * depth_light * (1 - emit) + albedo / np.maximum(albedo.max(-1, keepdims=True), 1e-6) * emit
                 colour[y0:y1 + 1, x0:x1 + 1][hit] = shaded[hit]
                 alpha[y0:y1 + 1, x0:x1 + 1][hit] = 1
                 depth[y0:y1 + 1, x0:x1 + 1][hit] = z[hit]
@@ -251,17 +287,20 @@ def render(objects, eye, target, fov, w, h, background=None, paint=(1.0, 0.42, 0
 
 icons = assets / "icons"
 # The game's Mk.6 belt icon's camera, fitted to its silhouette (IoU 0.94 against vanilla/textures/ConveyorMk6_512):
-# azimuth -139.8, elevation 31.7, fov 12.6, 1304 cm from a point just off the segment's centre.
+# azimuth -139.8, elevation 31.7, fov 12.6, 1304 cm from a point just off the segment's centre (the belt is symmetric,
+# so this was fitted before the renderer stopped mirroring and still holds).
+# The game's belt icon shows its painted rail tops as a muted bronze, not the bright orange of the lifts.
+BELT_PAINT = (0.5, 0.27, 0.13)
 CORNER = dict(eye=(-734.4, -703.8, 659.1), target=(112.5, 13.1, -25.8), fov=12.62)
 THREE = [(tier, FLAT, (0, (2 - tier) * 215, 0), 1) for tier in TIERS]  # Mk.1 nearest the camera
 for tier in TIERS:
-    save_png(icons / ("Icon_HyperbeltMk%d.png" % tier), render([(tier, FLAT, (0, 0, 0), 1)], w=256, h=256, **CORNER))
-    # The game's Mk.6 lift icon's camera, fitted the same way (IoU 0.91 against vanilla/textures/ConveyorLiftMk6_512):
-    # azimuth -21.7, elevation 13.3, fov 20.4, 2512 cm from the lift's middle.
+    save_png(icons / ("Icon_HyperbeltMk%d.png" % tier), render([(tier, FLAT, (0, 0, 0), 1)], w=256, h=256, paint=BELT_PAINT, **CORNER))
+    # The game's Mk.6 lift icon's camera, fitted the same way to an 8 m lift (IoU 0.96 against
+    # vanilla/textures/ConveyorLiftMk6_512): azimuth -56.7, elevation 31.2, fov 24.5, 2510 cm from its middle.
     save_png(icons / ("Icon_HyperliftMk%d.png" % tier),
-             render([(("lift", tier), FLAT, (0, 0, 0), 1)], (2292.7, -929.9, 923.4), (21.8, -24.9, 344.3), 20.44, 256, 256))
+             render([(("lift", tier), FLAT, (0, 0, 0), 1)], (1104.9, -1712.9, 1715.7), (-73.4, 81.3, 414.6), 24.52, 256, 256))
 # The research tree's icon in the MAM, and the mod icon: all three tiers together.
-save_png(icons / "Icon_HyperbeltResearch.png", render(THREE, (100 - 700, -700, 560), (100, 0, -5), 33, 256, 256))
+save_png(icons / "Icon_HyperbeltResearch.png", render(THREE, (100 - 700, -700, 560), (100, 0, -5), 33, 256, 256, paint=BELT_PAINT))
 
 
 def flat_icon(size=128, ss=4):
