@@ -14,11 +14,11 @@ Built for Satisfactory 1.2.6 (CL520140) with SML 3.12.1. Windows client. Compati
 2. Build a **Hyperbelt** or **Hyperlift** from the build menu, next to the Mk.6 belt and lift.
 3. To change a tier's speed, open pause menu > **Session Settings**.
 
-| Tier | Default speed | Cost per piece |
-| --- | --- | --- |
-| Mk.1 | 2,400 / min | 1 Encased Industrial Beam |
-| Mk.2 | 10,000 / min | 1 Alclad Aluminum Sheet |
-| Mk.3 | 30,000 / min | 1 Alclad Aluminum Sheet, 1 Aluminum Casing |
+| Tier | Default speed | Research (MAM) | Belt (lift costs double) |
+| --- | --- | --- | --- |
+| Mk.1 | 2,400 / min | 100 Alclad Aluminum Sheet, 100 Aluminum Casing, 50 Computer | 2 Alclad Aluminum Sheet |
+| Mk.2 | 10,000 / min | 50 Supercomputer, 50 Turbo Motor, 50 Fused Modular Frame | 2 Alclad Aluminum Sheet, 1 Heat Sink |
+| Mk.3 | 30,000 / min | 100 Ficsite Trigon, 50 Time Crystal, 25 Superposition Oscillator | 1 Ficsite Trigon, 1 Time Crystal, 1 Heat Sink |
 
 Each tier's slider runs from 1,200 to 120,000 items a minute, and the save keeps its settings. A belt chain at or below 2,400 a minute runs exactly as the game runs it. A faster chain costs the host a little CPU per belt, more the faster it runs; the rest of the factory is untouched.
 

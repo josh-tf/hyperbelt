@@ -30,11 +30,11 @@ Hyperbelt does neither. It steps only the fast belts and the buildings on their 
 2. Build a Hyperbelt or Hyperlift from the build menu, next to the Mk.6 belt and lift.
 3. Turn a tier up or down in pause menu > **Session Settings**.
 
-| Tier | Default speed | Cost per piece |
-| --- | --- | --- |
-| Mk.1 | 2,400 / min | 1 Encased Industrial Beam |
-| Mk.2 | 10,000 / min | 1 Alclad Aluminum Sheet |
-| Mk.3 | 30,000 / min | 1 Alclad Aluminum Sheet, 1 Aluminum Casing |
+| Tier | Default speed | Research (MAM) | Belt (lift costs double) |
+| --- | --- | --- | --- |
+| Mk.1 | 2,400 / min | 100 Alclad Aluminum Sheet, 100 Aluminum Casing, 50 Computer | 2 Alclad Aluminum Sheet |
+| Mk.2 | 10,000 / min | 50 Supercomputer, 50 Turbo Motor, 50 Fused Modular Frame | 2 Alclad Aluminum Sheet, 1 Heat Sink |
+| Mk.3 | 30,000 / min | 100 Ficsite Trigon, 50 Time Crystal, 25 Superposition Oscillator | 1 Ficsite Trigon, 1 Time Crystal, 1 Heat Sink |
 
 Belts at or below 2,400 a minute run exactly as the game runs them. Faster belts cost the host a little CPU each, more the faster they run; the rest of the factory is untouched.
 

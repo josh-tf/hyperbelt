@@ -437,27 +437,29 @@ void UHyperbeltGameInstanceModule::Apply(const float (&Wanted)[Tiers], UWorld *W
                                    Entry.Value));
         return Result;
     };
-    // ponytail: first-pass costs, tuned by feel. Research is paid once in the MAM; Build is per piece of belt or lift.
+    // Placed against vanilla belts: Mk.1 (2,400/min) after Mk.5 (Alclad), Mk.2 alongside Tier 8, Mk.3 past Mk.6 (Ficsite, Time Crystal).
+    // Research is paid once in the MAM; Build is per belt piece, and lifts cost double, as in vanilla.
     const TArray<FItemAmount> Research[Tiers] = {
-        Items({{TEXT("IronPlateReinforced"), 100}, {TEXT("Rotor"), 50}, {TEXT("Cable"), 200}}),
-        Items({{TEXT("Motor"), 50}, {TEXT("AluminumCasing"), 100}, {TEXT("Computer"), 25}}),
-        Items({{TEXT("MotorLightweight"), 25}, {TEXT("ComputerSuper"), 10}, {TEXT("ModularFrameFused"), 50}}),
+        Items({{TEXT("AluminumPlate"), 100}, {TEXT("AluminumCasing"), 100}, {TEXT("Computer"), 50}}),
+        Items({{TEXT("ComputerSuper"), 50}, {TEXT("MotorLightweight"), 50}, {TEXT("ModularFrameFused"), 50}}),
+        Items({{TEXT("FicsiteMesh"), 100}, {TEXT("TimeCrystal"), 50}, {TEXT("QuantumOscillator"), 25}}),
     };
     const TArray<FItemAmount> Build[Tiers] = {
-        Items({{TEXT("SteelPlateReinforced"), 1}}),
-        Items({{TEXT("AluminumPlate"), 1}}),
-        Items({{TEXT("AluminumPlate"), 1}, {TEXT("AluminumCasing"), 1}}),
+        Items({{TEXT("AluminumPlate"), 2}}),
+        Items({{TEXT("AluminumPlate"), 2}, {TEXT("AluminumPlateReinforced"), 1}}),
+        Items({{TEXT("FicsiteMesh"), 1}, {TEXT("TimeCrystal"), 1}, {TEXT("AluminumPlateReinforced"), 1}}),
     };
     struct FPart
     {
         const TCHAR *Asset, *Vanilla;
         FText Name, Use;
+        int32 CostScale;
     };
     const FPart Parts[] = {
         {TEXT("Hyperbelt"), TEXT("ConveyorBeltMk6/Desc_ConveyorBeltMk6"), NSLOCTEXT("Hyperbelt", "BeltName", "Hyperbelt Mk.{0}"),
-         NSLOCTEXT("Hyperbelt", "BeltUse", "Used to move resources between buildings.")},
+         NSLOCTEXT("Hyperbelt", "BeltUse", "Used to move resources between buildings."), 1},
         {TEXT("Hyperlift"), TEXT("ConveyorLiftMk6/Desc_ConveyorLiftMk6"), NSLOCTEXT("Hyperbelt", "LiftName", "Hyperlift Mk.{0}"),
-         NSLOCTEXT("Hyperbelt", "LiftUse", "Used to move resources between floors.")},
+         NSLOCTEXT("Hyperbelt", "LiftUse", "Used to move resources between floors."), 2},
     };
     for (int32 Tier = 0; Tier < Tiers; ++Tier)
     {
@@ -510,7 +512,10 @@ void UHyperbeltGameInstanceModule::Apply(const float (&Wanted)[Tiers], UWorld *W
             SetText(Defaults, TEXT("mDescription"), Description);
             Descriptor->GetDefaultObject<UHyperbeltDescriptor>()->Setup(Buildable, Vanilla ? Vanilla->GetDefaultObject() : nullptr,
                                                                         Name, Description, Tier + 1);
-            Recipe->GetDefaultObject<UHyperbeltRecipe>()->Setup(Descriptor, Build[Tier]);
+            TArray<FItemAmount> Cost = Build[Tier];
+            for (FItemAmount &Item : Cost)
+                Item.Amount *= Part.CostScale;
+            Recipe->GetDefaultObject<UHyperbeltRecipe>()->Setup(Descriptor, Cost);
             Unlock->Add(Recipe);
         }
     }
