@@ -8,7 +8,7 @@ import numpy as np
 from PIL import Image
 
 root = Path(__file__).resolve().parents[1]
-TIER_COLOURS = [(40, 215, 255), (255, 170, 30), (255, 50, 200)]  # scripts/make-model.py
+TIER_COLOURS = [(40, 215, 255), (255, 170, 30), (255, 50, 200), (70, 255, 90), (255, 60, 45), (150, 90, 255), (255, 255, 255)]  # scripts/make-model.py
 
 base = np.asarray(Image.open(root / "vanilla/textures/TX_ConveyorBelt_MK6_BC.png").convert("RGBA"), np.float32)
 glow = np.asarray(Image.open(root / "vanilla/textures/TX_ConveyorBelt_MK6_Refl.png").convert("RGBA"), np.float32)[..., 2:3] / 255

@@ -21,7 +21,8 @@ def png(path, pixel, size=512):
                      + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
 
 
-TIER_COLOURS = [(40, 215, 255), (255, 170, 30), (255, 50, 200)]  # Mk.1 cyan, Mk.2 amber, Mk.3 magenta
+TIER_COLOURS = [(40, 215, 255), (255, 170, 30), (255, 50, 200), (70, 255, 90), (255, 60, 45), (150, 90, 255), (255, 255, 255)]
+# Mk.1 cyan, Mk.2 amber, Mk.3 magenta, Mk.4 green, Mk.5 red, Mk.6 violet, Flux (7) white
 
 
 def write_belt_textures(tier):
@@ -51,7 +52,7 @@ def write_lift_textures(tier):
 
 
 if __name__ == "__main__":
-    for tier in (1, 2, 3):
+    for tier in range(1, len(TIER_COLOURS) + 1):
         write_belt_textures(tier)
         write_lift_textures(tier)
     png(out / "T_Hyperlift_N.png", lambda u, v: (128, 128, 255, 255), size=16)

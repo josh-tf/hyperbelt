@@ -8,7 +8,9 @@ Output per tier: assets/derived/SM_Hyperlift{Bottom,Mid,Top}MkN.obj with two mat
 material, recoloured per tier in scripts/make-assets.py) and "Light" (the tier's added lights).
 
 Positions below are Unreal cm (X forward, Y right, Z up), probed from the real meshes:
-  housings: the opening faces +X; flat rim around it at X = 100 (|Y| 86..92 beside it, Z 140..160 above it);
+  housings: the opening faces +X; flat rim around it at X = 100 (|Y| 86..91 beside it), and a flat face on the
+            tube's side of it, clear of the connector that fills the opening: bottom housing Z 140..186 above it,
+            top housing Z -78..-30 below it (|Y| < 76 on both);
             flat back panel at X = -92.4, |Y| < 30, split by raised slats; main recess Z 36..108 (bottom housing),
             Z 0..76 (top housing)
   tube:     flat panels at |Y| = 80.1 for |X| < 45, its texture prints a white arrow at Z 93..128 (replaced, see remove_arrows); ridges at |X| = 94.8 for |Y| 45..60 and |Y| = 85 for |X| 57..66
@@ -77,19 +79,55 @@ def chevron(faces, at, outward, z, w, h, leg, tip):
         plate(faces, [at(s * w, z), at(s * (w - leg), z), at(0, z + h - tip), at(0, z + h)], outward)
 
 
-def housing_lights(faces, tier, recess_z0, recess_z1):
+def marks(tier):
+    """Mk.4 to Mk.6 and the Flux (7) repeat the 1, 2, 3 bar and strip patterns in their own colours."""
+    return (tier - 1) % 3 + 1
+
+
+def stack(n, span, size, pitch, thick):
+    """Size, pitch and thickness of n nested chevrons that fit in span: past three they close up, and thin to keep a gap."""
+    pitch = min(pitch, (span - size) / max(n - 1, 1))
+    return size, pitch, min(thick, pitch * 0.55)
+
+
+def diamond(faces, at, outward, z, w, h):
+    """A solid diamond centred at z, half-width w and half-height h; at(u, z) places it on its face."""
+    plate(faces, [at(-w, z), at(0, z - h), at(w, z), at(0, z + h)], outward)
+
+
+def emblem(faces, at, outward, tier, z0, z1, size, pitch, thick):
+    """A panel's mark, centred between z0 and z1: one nested chevron per mark number, or a diamond on the Flux (7)."""
+    mid = (z0 + z1) / 2
+    if tier == 7:  # an outlined diamond (an up chevron and its mirror image) around a solid one, a small one above and below
+        half, t = min(size * 0.9, (z1 - z0) / 3.6), thick * 0.8
+        chevron(faces, at, outward, mid, half, half, t, t)
+        chevron(faces, lambda u, z: at(u, 2 * mid - z), outward, mid, half, half, t, t)
+        diamond(faces, at, outward, mid, half * 0.32, half * 0.32)
+        for s in (-1, 1):
+            diamond(faces, at, outward, mid + s * half * 1.5, half * 0.3, half * 0.3)
+        return
+    size, pitch, thick = stack(tier, z1 - z0, size, pitch, thick)
+    bottom = mid - (size + (tier - 1) * pitch) / 2
+    for i in range(tier):
+        chevron(faces, at, outward, bottom + i * pitch, size, size, thick, thick)
+
+
+def housing_lights(faces, tier, recess_z0, recess_z1, row_z):
     x = 100.0
     for side in (-1, 1):  # strips beside the opening
         box(faces, x - 1, x + PROUD + 0.6, *sorted((side * 87.5, side * 91.5)), 0, 120, (1, 0, 0))
-    for i in range(tier):  # 1, 2 or 3 bars above it
-        z = 143 + i * 6
-        box(faces, x - 1, x + PROUD + 0.6, -70, 70, z, z + 3, (1, 0, 0))
-    # 1, 2 or 3 nested 45-degree chevrons at a fixed pitch, centred in the back panel's main recess.
-    size, pitch = 20.0, 14.0
-    bottom = (recess_z0 + recess_z1 - size - (tier - 1) * pitch) / 2
+    # The belt's row, on the face between the opening and the tube (row_z), where the connector doesn't hide it:
+    # one dash per mark number, or the Flux's diamonds.
+    n = tier if tier <= 6 else 0
+    for i in range(n):
+        y = (i - (n - 1) / 2) * 20.0
+        box(faces, x - 1, x + PROUD + 0.6, y - 7, y + 7, row_z - 2.5, row_z + 2.5, (1, 0, 0))
+    if tier == 7:
+        for y, w in ((0, 15.0), (-24, 5.0), (24, 5.0), (-38, 5.0), (38, 5.0)):
+            diamond(faces, lambda u, z, y=y: (x + PROUD + 0.6, y + u, z), (1, 0, 0), row_z, w, 4.5)
+    # One nested 45-degree chevron per mark number, centred in the back panel's main recess.
     xs = -92.4 - PROUD
-    for i in range(tier):
-        chevron(faces, lambda u, z: (xs, u, z), (-1, 0, 0), bottom + i * pitch, size, size, 7.0, 7.0)
+    emblem(faces, lambda u, z: (xs, u, z), (-1, 0, 0), tier, recess_z0 + 2, recess_z1 - 2, 20.0, 14.0, 7.0)
 
 
 # Where the game's white arrow is printed on the tube's side panels (TX_ConveyorLift_Mk6_BC, through the panel UVs:
@@ -142,26 +180,25 @@ def remove_arrows(positions, normals, uvs, tris):
 
 def tube_lights(faces, tier):
     for side in (-1, 1):
-        # 1, 2 or 3 nested chevrons where the game's arrow was, the same style as on the housings.
+        # One nested chevron per mark number where the game's arrow was, the same style as on the housings.
         ys = side * (80.1 + PROUD)
-        size, pitch = 24.0, 13.0
-        bottom = (ARROW_PATCH["z0"] + ARROW_PATCH["z1"] - size - (tier - 1) * pitch) / 2
-        for i in range(tier):
-            chevron(faces, lambda u, z: (u, ys, z), (0, side, 0), bottom + i * pitch, size, size, 8.0, 8.0)
+        # Up to 40 cm either side of the patch's middle: past the arrow the panel is plain anyway.
+        mid = (ARROW_PATCH["z0"] + ARROW_PATCH["z1"]) / 2
+        emblem(faces, lambda u, z: (u, ys, z), (0, side, 0), tier, mid - 40, mid + 40, 24.0, 13.0, 8.0)
         # Strips along the ridges either side of the front and back faces (flat at |x| = 94.8 for |y| 45..60):
         # Mk.2 one per ridge, Mk.3 a double line.
-        strips = {1: [], 2: [(49.5, 55.5)], 3: [(46.5, 50.5), (54.5, 58.5)]}[tier]
+        strips = {1: [], 2: [(49.5, 55.5)], 3: [(46.5, 50.5), (54.5, 58.5)]}[marks(tier)]
         for y0, y1 in strips:
             for ys2 in (-1, 1):
                 box(faces, *sorted((side * 94.0, side * (94.8 + PROUD + 0.6))), *sorted((ys2 * y0, ys2 * y1)), 12, 188, (side, 0, 0))
-        if tier == 3:  # Mk.3: and along the front and back ridges
+        if marks(tier) == 3 or tier == 7:  # Mk.3, Mk.6 and the Flux: along the front and back ridges
             for xs in (-1, 1):
                 box(faces, *sorted((xs * 59.0, xs * 64.0)), *sorted((side * 84.2, side * (85.0 + PROUD + 0.6))), 12, 188, (0, side, 0))
 
 
 # Back panel recesses between the raised slats, probed: bottom housing z 35..109, top housing z -1..77.
-LIGHTS = {"Bottom": lambda f, t: housing_lights(f, t, 36, 108), "Mid": tube_lights,
-          "Top": lambda f, t: housing_lights(f, t, 0, 76)}
+LIGHTS = {"Bottom": lambda f, t: housing_lights(f, t, 36, 108, 168), "Mid": tube_lights,
+          "Top": lambda f, t: housing_lights(f, t, 0, 76, -52)}
 
 
 def write_obj(path, source, meshes, lights, lit, bezel):
@@ -207,13 +244,23 @@ BELT = "SM_ConveyorBelt_Mk6"
 BELT_LIT, BELT_BEZEL = 0.12, 0.37  # U of the light and dark metal bands in T_Hyperbelt_* (scripts/make-model.py)
 
 
+BELT_PROUD = 0.15
+
+
 def belt_lights(faces, tier):
-    length, gap = 14.0, 6.0
-    start = 100 - (tier * length + (tier - 1) * gap) / 2
+    # One dash per mark number. They stand only BELT_PROUD off the rail: a belt's end sits inside a lift's housing,
+    # which clears the rail by under a centimetre, and anything prouder pokes through its wall.
+    n = tier if tier <= 6 else 0
+    length, gap, face = 14.0, 6.0, 97.8 + BELT_PROUD
+    start = 100 - (n * length + (n - 1) * gap) / 2
     for side in (-1, 1):
-        for i in range(tier):
+        if tier == 7:  # the Flux: a row of diamonds, the middle one long, below the rail's own light
+            y = side * face
+            for x, w in ((100, 10.0), (83, 3.5), (117, 3.5), (73, 3.5), (127, 3.5)):
+                diamond(faces, lambda u, z, x=x: (x + u, y, z), (0, side, 0), 6.5, w, 3.2)
+        for i in range(n):
             x = start + i * (length + gap)
-            box(faces, x, x + length, *sorted((side * 97.0, side * (97.8 + PROUD + 0.6))), 10.5, 14.5, (0, side, 0))
+            box(faces, x, x + length, *sorted((side * 97.0, side * face)), 4.5, 8.5, (0, side, 0))
 
 
 def write_belt(path, tier):
@@ -230,7 +277,7 @@ if __name__ == "__main__":
         sys.exit("make-lift.py: export these from the game into %s first (docs/lift-models.md): %s" % (vanilla, ", ".join(missing)))
     out.mkdir(parents=True, exist_ok=True)
     (out / "Hyperbelt.mtl").write_text("".join("newmtl %s\nKd 1 1 1\n" % m for m in ("Vanilla", "Belt", "Strip", "Light")))
-    for tier in (1, 2, 3):
+    for tier in range(1, 8):  # Mk.1 to Mk.6, then the Flux as 7
         for part in PARTS:
             tris, lights = write(out / ("SM_Hyperlift%sMk%d.obj" % (part, tier)), part, tier)
             print("Hyperlift Mk.%d %s: %d game triangles, %d light faces" % (tier, part, tris, lights))

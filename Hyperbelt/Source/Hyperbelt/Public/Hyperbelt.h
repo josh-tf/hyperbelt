@@ -1,11 +1,17 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "FGRecipe.h"
+#include "FGRemoteCallObject.h"
+#include "FGSaveInterface.h"
+#include "FGBuildSubCategory.h"
 #include "FGSchematic.h"
 #include "Module/GameInstanceModule.h"
 #include "Module/GameWorldModule.h"
 #include "Resources/FGBuildingDescriptor.h"
 #include "Settings/FGUserSettingCategory.h"
+#include "Styling/SlateBrush.h"
+#include "Subsystem/ModSubsystem.h"
+#include "UI/FGInteractWidget.h"
 #include "Unlocks/FGUnlockRecipe.h"
 #include "Hyperbelt.generated.h"
 
@@ -25,6 +31,24 @@ class HYPERBELT_API UHyperbeltDescriptor : public UFGBuildingDescriptor
     GENERATED_BODY()
   public:
     void Setup(UClass *Buildable, const UObject *VanillaDescriptor, const FText &Name, const FText &Description, int32 Tier);
+};
+
+/** Build menu sections of their own, each just after its vanilla one: Conveyor Belts, Hyperbelts, Conveyor Lifts, Hyperlifts. */
+UCLASS()
+class HYPERBELT_API UHyperbeltSubCategory : public UFGBuildSubCategory
+{
+    GENERATED_BODY()
+  public:
+    UHyperbeltSubCategory();
+    static void Follow(UClass *Ours, TSubclassOf<UFGCategory> Vanilla);
+};
+
+UCLASS()
+class HYPERBELT_API UHyperliftSubCategory : public UHyperbeltSubCategory
+{
+    GENERATED_BODY()
+  public:
+    UHyperliftSubCategory();
 };
 
 UCLASS(Blueprintable)
@@ -63,10 +87,6 @@ class HYPERBELT_API UHyperbeltGameInstanceModule : public UGameInstanceModule
   public:
     UHyperbeltGameInstanceModule();
     virtual void DispatchLifecycleEvent(ELifecyclePhase Phase) override;
-
-  private:
-    /** Applies each tier's speed (items/min) and names to the classes and to any belt already spawned in World. */
-    void Apply(const float (&PerMinute)[3], UWorld *World);
 };
 UCLASS()
 class HYPERBELT_API UHyperbeltWorldModule : public UGameWorldModule
@@ -75,4 +95,106 @@ class HYPERBELT_API UHyperbeltWorldModule : public UGameWorldModule
   public:
     UHyperbeltWorldModule();
     virtual void DispatchLifecycleEvent(ELifecyclePhase Phase) override;
+};
+
+/** A belt or lift that carries its own speed (cm/s) instead of its class's: every Flux, and tier belts while "keep speed as placed" is on. */
+USTRUCT()
+struct FHyperbeltRecord
+{
+    GENERATED_BODY()
+    UPROPERTY(SaveGame)
+    TObjectPtr<class AFGBuildableConveyorBase> Belt;
+    UPROPERTY(SaveGame)
+    float Speed = 0.f;
+    bool operator==(const FHyperbeltRecord &Other) const { return Belt == Other.Belt && Speed == Other.Speed; }
+};
+
+/** Per-belt speeds, stored in the save and sent to clients (the game neither saves nor replicates a belt's speed). */
+UCLASS()
+class HYPERBELT_API AHyperbeltSubsystem : public AModSubsystem, public IFGSaveInterface
+{
+    GENERATED_BODY()
+  public:
+    AHyperbeltSubsystem();
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty> &OutLifetimeProps) const override;
+    virtual void BeginPlay() override;
+    virtual bool ShouldSave_Implementation() const override { return true; }
+    virtual void PreSaveGame_Implementation(int32 SaveVersion, int32 GameVersion) override;
+
+    /** Server: gives every Hyperbelt in the world its speed, from its record or its class. */
+    void Sync();
+    /** Server: sets a whole run of connected Flux belts and lifts to PerMinute. */
+    void SetRunSpeed(AFGBuildableConveyorBase *Belt, float PerMinute);
+    /** Server: the pieces a belt was split into (or merged into) keep its speed. */
+    void Inherit(const AFGBuildableConveyorBase *From, AFGBuildableConveyorBase *To);
+
+  private:
+    UFUNCTION()
+    void OnBuilt(class AFGBuildable *Buildable);
+    UFUNCTION()
+    void OnRep_Speeds();
+    UFUNCTION()
+    void OnRep_Shown();
+    /** Server: a Hyperbelt session setting changed; takes effect 0.25 s after a burst of changes ends. */
+    void OnSetting(FString Id, FVariant Value);
+    FTimerHandle SyncTimer;
+    void Place(AFGBuildableConveyorBase *Belt);
+    float *Find(const AFGBuildableConveyorBase *Belt);
+    void Record(AFGBuildableConveyorBase *Belt, float Speed);
+
+    UPROPERTY(SaveGame)
+    TArray<FHyperbeltRecord> Records;
+    // ponytail: clients get the first MaxShown records whose speed differs from their class's (the engine refuses to
+    // replicate an array past 2,048 elements). Past that a client draws the rest at their tier's speed; the server
+    // still moves items correctly. Send the records in chunks over the remote call object if big multiplayer saves
+    // need every belt exact.
+    UPROPERTY(ReplicatedUsing = OnRep_Shown)
+    TArray<FHyperbeltRecord> Shown;
+    int32 Publish();
+    /** Each tier's speed in items a minute, for clients (the host reads the save's settings). */
+    UPROPERTY(ReplicatedUsing = OnRep_Speeds)
+    TArray<float> TierSpeeds;
+    /** Speed a new Flux run starts at: the last one anyone typed in (cm/s). A piece built onto a run takes the run's. */
+    UPROPERTY(SaveGame)
+    float FluxSpeed = 0.f;
+    TMap<const AFGBuildableConveyorBase *, int32> Index; // Records by belt
+};
+
+/** Carries a client's typed Flux speed to the server. */
+UCLASS(NotBlueprintable)
+class HYPERBELT_API UHyperbeltRemoteCallObject : public UFGRemoteCallObject
+{
+    GENERATED_BODY()
+  public:
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty> &OutLifetimeProps) const override;
+    UFUNCTION(Server, Reliable)
+    void Server_SetSpeed(class AFGBuildableConveyorBase *Belt, float PerMinute);
+
+  private:
+    UPROPERTY(Replicated)
+    bool mForceNetField_UHyperbeltRemoteCallObject = false;
+};
+
+/** The Flux speed window, in Slate with the look of Teleport Logistics' windows. mInteractObject is the belt or lift. */
+UCLASS()
+class HYPERBELT_API UHyperbeltSpeedWidget : public UFGInteractWidget
+{
+    GENERATED_BODY()
+  public:
+    UHyperbeltSpeedWidget(const FObjectInitializer &ObjectInitializer);
+    virtual TSharedRef<SWidget> RebuildWidget() override;
+    virtual void NativeConstruct() override;
+    virtual FReply NativeOnPreviewKeyDown(const FGeometry &Geometry, const FKeyEvent &Key) override;
+    virtual FReply NativeOnKeyDown(const FGeometry &Geometry, const FKeyEvent &Key) override;
+    virtual void OnEscapePressed_Implementation() override;
+    virtual void ReleaseSlateResources(bool ReleaseChildren) override;
+
+  private:
+    FReply Apply();
+    FReply Close();
+    TSharedPtr<class SBox> ContentRoot;
+    TSharedPtr<class SEditableTextBox> Field;
+    UPROPERTY(Transient)
+    FSlateBrush PlateBrush;
+    bool bClosing = false;
 };

@@ -191,14 +191,14 @@ def load_connector():
             base, PAINTED_METAL)
 
 
-TIER_LIGHTS = [(40, 215, 255), (255, 170, 30), (255, 50, 200)]  # scripts/make-model.py TIER_COLOURS
+TIER_LIGHTS = [(40, 215, 255), (255, 170, 30), (255, 50, 200), (70, 255, 90), (255, 60, 45), (150, 90, 255), (255, 255, 255)]  # scripts/make-model.py TIER_COLOURS
 FLAT = np.eye(3)
 # As in the game's lift icon: the top housing turned a quarter round, so both openings face the camera (top one to its
 # left, bottom one to its right). The half turn fits the silhouette as well but shows the openings facing away.
 TOP_TURN = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
 # The tube turned a quarter too, so its chevron panels face the camera's right and its light stripe its left.
 MID_TURN = np.array([[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
-TIERS = {tier: load_belt(tier) for tier in (1, 2, 3)}
+TIERS = {tier: load_belt(tier) for tier in range(1, 8)}  # 7 is the Flux
 CONNECTOR = load_connector()
 LIFTS = {tier: load_lift(tier) for tier in TIERS}
 
@@ -325,14 +325,14 @@ icons = assets / "icons"
 # The game's belt icon shows its painted rail tops as a muted bronze, not the bright orange of the lifts.
 BELT_PAINT = (0.5, 0.27, 0.13)
 CORNER = dict(eye=(-734.4, -703.8, 659.1), target=(112.5, 13.1, -25.8), fov=12.62)
-THREE = [(tier, FLAT, (0, (2 - tier) * 215, 0), 1) for tier in TIERS]  # Mk.1 nearest the camera
+THREE = [(tier, FLAT, (0, (2 - tier) * 215, 0), 1) for tier in (1, 2, 3)]  # Mk.1 nearest the camera
 for tier in TIERS:
     save_png(icons / ("Icon_HyperbeltMk%d.png" % tier), render([(tier, FLAT, (0, 0, 0), 1)], w=256, h=256, paint=BELT_PAINT, **CORNER))
     # The game's Mk.6 lift icon's camera, fitted to an 8 m lift's silhouette and its two dark openings (score 0.80 against
     # vanilla/textures/ConveyorLiftMk6_512): azimuth -41.0, elevation 29.9, fov 19.4, 2970 cm from its middle.
     save_png(icons / ("Icon_HyperliftMk%d.png" % tier),
              render([(("lift", tier), FLAT, (0, 0, 0), 1)], (1931.1, -1714.3, 1910.1), (-10.8, -23.7, 429.0), 19.43, 256, 256))
-# The research tree's icon in the MAM, and the mod icon: all three tiers together.
+# The research tree's icon in the MAM: the first three tiers together.
 save_png(icons / "Icon_HyperbeltResearch.png", render(THREE, (100 - 700, -700, 560), (100, 0, -5), 33, 256, 256, paint=BELT_PAINT))
 
 

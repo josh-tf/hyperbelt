@@ -2,7 +2,7 @@
 
 ![Hyperbelt](docs/media/banner.png)
 
-An unofficial [Satisfactory](https://www.satisfactorygame.com/) mod. Three tiers of conveyor belt and lift, with the speed of each tier set per save, from 1,200 up to 120,000 items a minute, without losing items. Get it on [ficsit.app](https://ficsit.app/mod/Hyperbelt) or from [GitHub releases](https://github.com/josh-tf/hyperbelt/releases/latest).
+An unofficial [Satisfactory](https://www.satisfactorygame.com/) mod. Six tiers of conveyor belt and lift, with the speed of each tier set per save, plus the Flux, whose speed you type into each run: from 1,200 up to 120,000 items a minute (240,000 on the Flux), without losing items. Get it on [ficsit.app](https://ficsit.app/mod/Hyperbelt) or from [GitHub releases](https://github.com/josh-tf/hyperbelt/releases/latest).
 
 Built for Satisfactory 1.2.6 (CL520140) with SML 3.12.1. Windows client, plus Windows and Linux dedicated servers. Compatible with [Teleport Logistics](https://ficsit.app/mod/TeleportLogistics).
 
@@ -11,16 +11,25 @@ Built for Satisfactory 1.2.6 (CL520140) with SML 3.12.1. Windows client, plus Wi
 ## Get started
 
 1. Research the **Hyperbelt** tree in the MAM, one tier at a time.
-2. Build a **Hyperbelt** or **Hyperlift** from the build menu, next to the Mk.6 belt and lift.
+2. Build a **Hyperbelt** or **Hyperlift** from the build menu: they have their own **Hyperbelts** and **Hyperlifts** sections, after Conveyor Belts and Conveyor Lifts.
 3. To change a tier's speed, open pause menu > **Session Settings**.
+4. Look at a placed Hyperbelt or Hyperlift to see its speed.
 
 | Tier | Default speed | Research (MAM) | Belt (lift costs double) |
 | --- | --- | --- | --- |
 | Mk.1 | 2,400 / min | 100 Alclad Aluminum Sheet, 100 Aluminum Casing, 50 Computer | 2 Alclad Aluminum Sheet |
 | Mk.2 | 10,000 / min | 50 Supercomputer, 50 Turbo Motor, 50 Fused Modular Frame | 2 Alclad Aluminum Sheet, 1 Heat Sink |
 | Mk.3 | 30,000 / min | 100 Ficsite Trigon, 50 Time Crystal, 25 Superposition Oscillator | 1 Ficsite Trigon, 1 Time Crystal, 1 Heat Sink |
+| Mk.4 | 60,000 / min | 100 SAM Fluctuator, 100 Time Crystal, 50 Cooling System | 1 Ficsite Trigon, 1 Time Crystal, 1 SAM Fluctuator |
+| Mk.5 | 90,000 / min | 100 Dark Matter Crystal, 25 Pressure Conversion Cube, 25 Neural-Quantum Processor | 2 Ficsite Trigon, 1 Time Crystal, 1 Dark Matter Crystal |
+| Mk.6 | 120,000 / min | 50 Singularity Cell, 50 Neural-Quantum Processor, 100 Fused Modular Frame | 2 Ficsite Trigon, 2 Time Crystal, 1 Singularity Cell |
+| Flux | typed in, per run | 200 Time Crystal, 100 Dark Matter Crystal, 50 Superposition Oscillator | 2 Ficsite Trigon, 2 Time Crystal, 2 SAM Fluctuator |
 
-Each tier's slider runs from 1,200 to 120,000 items a minute, and the save keeps its settings. A belt chain at or below 2,400 a minute runs exactly as the game runs it. A faster chain costs the host a little CPU per belt, more the faster it runs; the rest of the factory is untouched.
+Each tier's slider runs from 1,200 to 120,000 items a minute, and the save keeps its settings. Changing a slider changes every belt of that tier, unless **Belts keep the speed they were placed with** is on (same menu): then each belt keeps the speed its tier had when it was built, and a new speed only applies to belts built afterwards. Belts already built keep the speed they have when you turn it on. Sliders and the toggle apply straight away.
+
+**Hyperbelt Flux and Hyperlift Flux** have no slider. Use a placed one (the interact key) and type a speed, up to 240,000 a minute: every Flux belt and lift joined to it takes that speed. E or Esc closes the window. A Flux built onto a run takes that run's speed; one built on its own starts at the last speed typed in. Items can't be picked off a Flux by hand.
+
+A belt chain at or below the vanilla Mk.6's 1,200 a minute runs exactly as the game runs it, and so does a faster one on a frame where it moves less than a metre (a Mk.1 above about 48 fps). A faster chain costs the host a little CPU, in proportion to its own speed, while items are moving on it; an empty or backed-up chain costs almost nothing. The rest of the factory is untouched.
 
 **[How it works](https://github.com/josh-tf/hyperbelt/wiki/How-it-works)** · [Report a problem](https://github.com/josh-tf/hyperbelt/issues)
 
@@ -36,8 +45,10 @@ Use the same mod version on host and clients, and keep a backup of saves you tes
 bash scripts/build.sh
 ```
 
+The banner and logo in `docs/media` come from `scripts/make-media.py` (renders) and `node scripts/make-banner.mjs` (layout).
+
 [Belt and lift models](docs/lift-models.md) · [Research notes](research/README.md)
 
 ## Credits
 
-Belt and lift models are the game's own Mk.6 parts with per-tier lights. Satisfactory and FICSIT belong to Coffee Stain.
+Belt and lift models are the game's own Mk.6 parts with per-tier lights. The Flux speed window uses [SFUIKIT](https://github.com/deantendo/sfuikit) artwork by Deantendo and Treelo (CC BY-SA 4.0, [notice](Hyperbelt/Resources/SFUIKIT-NOTICE.md)). Satisfactory and FICSIT belong to Coffee Stain.

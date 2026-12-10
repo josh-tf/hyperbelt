@@ -18,13 +18,13 @@ How many rounds a chain gets depends on its speed and the frame time. A belt at 
 
 ## What it costs
 
-The extra work is per fast belt chain, not per factory. A save with three 30,000-a-minute belts costs the same whether the rest of the factory is ten machines or ten thousand. The faster a belt runs, the more rounds it needs: 120,000 a minute takes about four times the work of 30,000.
+The extra work is per fast belt chain, not per factory. A save with three 30,000-a-minute belts costs the same whether the rest of the factory is ten machines or ten thousand. The faster a belt runs, the more rounds it needs: 120,000 a minute takes about four times the work of 30,000. Each chain only gets the rounds its own speed needs, so a slow belt beside a fast one stays cheap.
 
-Rounds are capped at 128 a frame, enough for 120,000 on a 30 Hz dedicated server. A frame that needs more (a 120,000 belt below about 19 fps, or a hitch) steps what it can, and the next frames make up the rest, so throughput still averages out at the setting. Only if the game stays that slow for long does the belt deliver less, rather than slowing the game further.
+Rounds are capped at 256 a frame, enough for a 240,000 Flux on a 30 Hz dedicated server. A frame that needs more (a 240,000 Flux below about 19 fps, or a hitch) steps what it can, and the next frames make up the rest, so throughput still averages out at the setting. Only if the game stays that slow for long does the belt deliver less, rather than slowing the game further.
 
 ## Multiplayer
 
-All of this runs on the host. Use the same mod version on the host and every client.
+All of this runs on the host. A Flux speed typed in on a client is sent to the host, which sets it. Clients are sent the speeds of up to 2,000 belts that run at a speed other than their tier's; past that, a client draws the rest at their tier's speed, while the host still moves their items at the right speed. Use the same mod version on the host and every client.
 
 ## Mod compatibility
 

@@ -5,7 +5,7 @@ build menu descriptor and a recipe for each. Speeds, names and recipe products a
 """
 import unreal
 
-TIERS = (1, 2, 3)
+TIERS = (1, 2, 3, 4, 5, 6, 7)  # Mk.1 to Mk.6, then the Flux as 7 (named at runtime)
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 base = "/Game/FactoryGame/Buildable/Factory/"
 
@@ -65,7 +65,8 @@ tools.import_asset_tasks([import_task("derived/SM_HyperbeltMk%d.obj" % tier, opt
                          + [import_task("derived/T_HyperbeltFrame_BC_Mk%d.png" % tier) for tier in TIERS]
                          + [import_task("icons/Icon_%sMk%d.png" % (part, tier), destination="/Hyperbelt/Icons")
                             for tier in TIERS for part in ("Hyperbelt", "Hyperlift")]
-                         + [import_task("icons/Icon_HyperbeltResearch.png", destination="/Hyperbelt/Icons")])
+                         + [import_task("icons/Icon_HyperbeltResearch.png", destination="/Hyperbelt/Icons"),
+                            import_task("T_HyperbeltUI_Plate.png", destination="/Hyperbelt/UI")])
 
 
 def load(name):
@@ -84,13 +85,15 @@ def ui_icon(name):
     return icon
 
 
+ui_icon("UI/T_HyperbeltUI_Plate")  # the Flux speed window's panel (Hyperbelt/Resources/SFUIKIT-NOTICE.md)
 L = unreal.MaterialEditingLibrary
 parent = unreal.EditorAssetLibrary.load_asset("/Game/FactoryGame/MasterMaterials/MM_ConveyorBelt")
 # The game's Mk.6 belt materials, recoloured per tier: the frame's light slot (EmissiveColour, and its colour texture
 # from scripts/make-frame.py) and the translucent power strip's BeltColor (blue on the game's).
 BELT_FRAME = base + "ConveyorBeltMk6/Material/MI_ConveyorBelt_Mk6_01"
 BELT_STRIP = base + "ConveyorBeltMk6/Material/MI_ConveyorBelt_PowerStrip_MK6_01"
-LIFT_GLOW = {1: (0.03, 0.65, 1.0), 2: (1.0, 0.38, 0.02), 3: (1.0, 0.02, 0.7)}  # linear; the sRGB tier colours
+LIFT_GLOW = {1: (0.03, 0.65, 1.0), 2: (1.0, 0.38, 0.02), 3: (1.0, 0.02, 0.7), 4: (0.06, 1.0, 0.1), 5: (1.0, 0.045, 0.027),
+             6: (0.3, 0.1, 1.0), 7: (0.8, 0.8, 0.8)}  # linear; the sRGB tier colours
 for tier in TIERS:
     tier_mesh, masks = load("SM_HyperbeltMk%d" % tier), load("T_Hyperbelt_MREO_Mk%d" % tier)
     bounds = tier_mesh.get_bounds()
@@ -109,7 +112,7 @@ for tier in TIERS:
     L.set_material_instance_scalar_parameter_value(material, "DefaultOffset", 20.0)  # as Mk.6: where the spline data starts
     L.set_material_instance_vector_parameter_value(material, "EmissiveColour", unreal.LinearColor(1.0, 1.0, 1.0, 1.0))
     # The light pattern scrolls faster on higher tiers (the game's Mk.6 uses -0.5).
-    L.set_material_instance_vector_parameter_value(material, "ConveyorSpeed", unreal.LinearColor(0.0, -0.5 * tier, 0.0, 1.0))
+    L.set_material_instance_vector_parameter_value(material, "ConveyorSpeed", unreal.LinearColor(0.0, -0.5 * min(tier, 6), 0.0, 1.0))
     L.update_material_instance(material)
     unreal.EditorAssetLibrary.save_loaded_asset(material)
     glow = LIFT_GLOW[tier]
@@ -233,7 +236,7 @@ for tier in TIERS:
         if not unreal.EditorAssetLibrary.save_loaded_asset(mesh):
             raise RuntimeError("Could not save SM_Hyperlift%sMk%d" % (part, tier))
 
-# The MAM research tree: three nodes in a column, Mk.1 at the top, each leading to the next.
+# The MAM research tree: one node per kind in a column, Mk.1 at the top, each leading to the next, the Flux last.
 # The node data is a Blueprint struct, so it is filled in from text with the game's own field names.
 X, Y = "X_2_3FF107F84D30EB52DD50898C7D2CAD67", "Y_4_F18C5B824136D7759146338CAA496F0A"
 
