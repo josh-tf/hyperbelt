@@ -253,30 +253,27 @@ void SetBeltSpeed(AFGBuildableConveyorBase *Belt, float Speed)
 // The game builds a chain whose belts share one speed to run as such (HasVariableSpeedBelts false). If a speed change
 // gives it several, the server has the game rebuild it from its belts, the same rebuild a belt built onto a chain gets,
 // which moves its items back to the belts and builds a chain that knows its speeds differ.
-void UpdateChains(UWorld *World)
+// Chains to rebuild, done after the factory tick (RebuildChains). Destroying one straight from a build, split or merge
+// callback left the game ticking a freed chain in 0.10.0: the game may still be building it or hold it in a tick group.
+TSet<TWeakObjectPtr<AFGConveyorChainActor>> RebuildLater;
+void UpdateChains(UWorld *)
 {
-    AFGBuildableSubsystem *Buildables = World ? AFGBuildableSubsystem::Get(World) : nullptr;
     for (AFGConveyorChainActor *Chain : TouchedChains)
     {
         if (!IsValid(Chain))
             continue;
-        float First = -1.f, Slowest = TNumericLimits<float>::Max(), OldSlowest = TNumericLimits<float>::Max();
+        float First = -1.f;
         bool bMixed = false;
         for (FConveyorChainSplineSegment &Segment : const_cast<TArray<FConveyorChainSplineSegment> &>(Chain->GetChainSegments()))
         {
-            OldSlowest = FMath::Min(OldSlowest, Segment.Speed);
             if (IsValid(Segment.ConveyorBase))
                 Segment.SetSpeed(Segment.ConveyorBase->GetSpeed());
-            Slowest = FMath::Min(Slowest, Segment.Speed);
             bMixed |= First >= 0.f && Segment.Speed != First;
             if (First < 0.f)
                 First = Segment.Speed;
         }
-        // The chain sizes its replicated item arrays from its slowest belt (mSpeedOfSlowestBelt), so a new slowest
-        // speed needs a rebuild too, or clients keep arrays sized for the old one.
-        const bool bNewSlowest = Slowest != OldSlowest;
-        if ((bNewSlowest || (bMixed && !Chain->HasVariableSpeedBelts())) && Chain->HasAuthority() && Buildables)
-            Buildables->ForceDestroyChainActor(Chain);
+        if (bMixed && !Chain->HasVariableSpeedBelts() && Chain->HasAuthority())
+            RebuildLater.Add(Chain);
     }
     TouchedChains.Reset();
 }
@@ -413,6 +410,15 @@ void ChainTick(TCallScope<void (*)(AFGConveyorChainActor *, float)> &Scope, AFGC
     // Calling the scope runs the game's original tick and marks it done, so it is not run again.
     for (int32 i = 0; i < Steps; ++i)
         Scope(Chain, DeltaTime / Steps);
+}
+
+// Game thread, after the factory tick and the fast pass, so no chain is mid-tick or queued for the pass.
+void RebuildChains(AFGBuildableSubsystem *Buildables, float, ELevelTick)
+{
+    for (const TWeakObjectPtr<AFGConveyorChainActor> &Weak : RebuildLater)
+        if (AFGConveyorChainActor *Chain = Weak.Get(); Chain && Chain->HasActorBegunPlay() && !Chain->HasVariableSpeedBelts())
+            Buildables->ForceDestroyChainActor(Chain);
+    RebuildLater.Reset();
 }
 
 // Runs on the game thread after the game's factory tick, which has finished all its parallel work by then.
@@ -822,6 +828,7 @@ void UHyperbeltGameInstanceModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
     FindSubStepCounters();
     SUBSCRIBE_METHOD(AFGConveyorChainActor::Factory_Tick, &ChainTick);
     SUBSCRIBE_METHOD_AFTER(AFGBuildableSubsystem::TickFactory, &FastPass);
+    SUBSCRIBE_METHOD_AFTER(AFGBuildableSubsystem::TickFactory, &RebuildChains);
     // Looking at a Hyperbelt shows its speed; using a Flux opens its speed box. Belts and lifts share these functions.
     AFGBuildableConveyorBase *Sample = GetMutableDefault<AFGBuildableConveyorBelt>();
     SUBSCRIBE_METHOD_VIRTUAL(AFGBuildableConveyorBase::UpdateUseState_Implementation, Sample, &FluxUseState);

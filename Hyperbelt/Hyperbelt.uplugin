@@ -1,8 +1,8 @@
 {
   "FileVersion": 3,
   "Version": 0,
-  "VersionName": "0.10.0",
-  "SemVersion": "0.10.0",
+  "VersionName": "0.10.1",
+  "SemVersion": "0.10.1",
   "FriendlyName": "Hyperbelt",
   "Description": "Six tiers of conveyor belt and lift with speeds you set per save (pause menu > Session Settings), plus the Flux, whose speed you type into each run, up to 240,000 items a minute, without losing items. Only the fast belts and the buildings on their ends get extra ticks, so the cost follows how many fast belts you have, not your factory size.",
   "CreatedBy": "josh-tf",
