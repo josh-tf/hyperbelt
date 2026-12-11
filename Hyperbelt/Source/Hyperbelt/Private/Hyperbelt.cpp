@@ -62,6 +62,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Modules/ModuleManager.h"
 #include "Patching/NativeHookManager.h"
+#include "Hologram/FGConveyorLiftHologram.h"
 #include "SessionSettings/SessionSetting.h"
 #include "Settings/FGUserSetting.h"
 #include "Settings/FGUserSettingApplyType.h"
@@ -77,6 +78,13 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogHyperbelt, Log, All);
 IMPLEMENT_MODULE(FDefaultGameModuleImpl, Hyperbelt)
+
+// Friend of AFGConveyorLiftHologram (Config/AccessTransformers.ini): its height cap is a private, non-reflected field.
+class FHyperliftHeight
+{
+public:
+    static void SetMaximum(AFGConveyorLiftHologram *Hologram, float Height) { Hologram->mMaximumHeight = Height; }
+};
 
 namespace
 {
@@ -984,6 +992,11 @@ void UHyperbeltGameInstanceModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
     FindSubStepCounters();
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateStatic(&LogClientStats), 10.f);
     SUBSCRIBE_METHOD(AFGConveyorChainActor::Factory_Tick, &ChainTick);
+    // Hyperlifts go up to 1000 m instead of the game's ~48 m. Vanilla lifts keep their cap.
+    SUBSCRIBE_METHOD_VIRTUAL_AFTER(AFGConveyorLiftHologram::BeginPlay, GetMutableDefault<AFGConveyorLiftHologram>(), [](AFGConveyorLiftHologram *Hologram) {
+        if (HyperClasses.Contains(Hologram->GetBuildClass()))
+            FHyperliftHeight::SetMaximum(Hologram, 100000.f);
+    });
     SUBSCRIBE_METHOD_AFTER(AFGBuildableSubsystem::TickFactory, &FastPass);
     SUBSCRIBE_METHOD_AFTER(AFGBuildableSubsystem::TickFactory, &RebuildChains);
     // Looking at a Hyperbelt shows its speed; using a Flux opens its speed box. Belts and lifts share these functions.
