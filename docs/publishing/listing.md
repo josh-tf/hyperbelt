@@ -6,6 +6,8 @@ Six new tiers of conveyor belt and lift, built on the game's Mk.6 with their own
 
 <a target="_blank" href="https://i.imgur.com/UaLnggQ.jpeg"><img alt="A Hyperbelt Mk.3 measured at 120,000 items a minute" src="https://i.imgur.com/UaLnggQ.jpeg" width="860"></a>
 
+<img alt="A Hyperbelt Flux running at 240,000 items a minute" src="https://raw.githubusercontent.com/josh-tf/hyperbelt/main/docs/media/flux-240k.jpg" width="860">
+
 ## What you get
 
 ### Hyperbelts
