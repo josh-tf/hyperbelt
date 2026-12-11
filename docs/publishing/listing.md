@@ -57,6 +57,8 @@ Built for Satisfactory 1.2.6 (CL520140) with SML 3.12.1. Windows client, plus Wi
 
 **[How it works](https://github.com/josh-tf/hyperbelt/wiki/How-it-works)** · [Source](https://github.com/josh-tf/hyperbelt) · [Report a problem](https://github.com/josh-tf/hyperbelt/issues)
 
+Got an idea for a mod? Email me at `satisfactory (at) josh.tf` and I'll look into it.
+
 ## See also
 
 **[Teleport Logistics](https://ficsit.app/mod/TeleportLogistics)** ([GitHub](https://github.com/josh-tf/teleport-logistics)): send items and fluids between distant factories over named routes, and travel between your outposts.
