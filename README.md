@@ -11,7 +11,7 @@ Built for Satisfactory 1.2.6 (CL520140) with SML 3.12.1. Windows client, plus Wi
 ## Get started
 
 1. Research the **Hyperbelt** tree in the MAM, one tier at a time.
-2. Build a **Hyperbelt** or **Hyperlift** from the build menu: they have their own **Hyperbelts** and **Hyperlifts** sections, after Conveyor Belts and Conveyor Lifts.
+2. Build a **Hyperbelt** or **Hyperlift** from the build menu: they have their own **Hyperbelts** and **Hyperlifts** sections, after Conveyor Belts and Conveyor Lifts. Prefer them in one place? Pause menu > **Mods** > **Hyperbelt** > **Show in the Hyper build menu tab** moves them to their own **Hyper** tab, shared with Hyperpipes and Hyperspawner when installed.
 3. To change a tier's speed, open pause menu > **Session Settings**.
 4. Look at a placed Hyperbelt or Hyperlift to see its speed.
 

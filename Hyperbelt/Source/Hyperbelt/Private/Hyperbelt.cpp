@@ -20,6 +20,7 @@
 #include "SessionSettings/SessionSettingsManager.h"
 #include "Styling/CoreStyle.h"
 #include "UObject/StrongObjectPtr.h"
+#include "UObject/UObjectIterator.h"
 #include "UObject/UObjectArray.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SEditableTextBox.h"
@@ -41,6 +42,12 @@
 #include "Materials/MaterialInstance.h"
 #include "Materials/MaterialInterface.h"
 #include "Engine/GameInstance.h"
+#include "Configuration/ConfigManager.h"
+#include "Configuration/Properties/ConfigPropertyBool.h"
+#include "Configuration/Properties/ConfigPropertySection.h"
+#include "Configuration/Properties/WidgetExtension/CP_Section.h"
+#include "Brushes/SlateImageBrush.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "FGBuildableSubsystem.h"
@@ -59,6 +66,8 @@
 #include "Settings/FGUserSetting.h"
 #include "Settings/FGUserSettingApplyType.h"
 #include "TimerManager.h"
+#include "Containers/Ticker.h"
+#include "HAL/IConsoleManager.h"
 #include <atomic>
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
@@ -237,6 +246,38 @@ void SetText(UObject *Object, const TCHAR *Name, const FText &Value)
 // Fastest Hyperbelt chain (cm/s) that ticked since the world module last looked.
 std::atomic<float> FastestSeen{0.f};
 
+// Debugging a player's frame rate, from the game console (open it with the ` key):
+//   Hyperbelt.Stats 1            logs what Hyperbelt costs this machine every 10 s (LogHyperbelt in FactoryGame.log)
+//   Hyperbelt.ClientMaxSteps N   most belt steps a joined player's machine runs per belt chain per frame (default 256).
+//                                Lower saves frame rate; items on fast belts may then jump or flicker until the host's
+//                                next update corrects them. Display only: the host still moves every item.
+int32 StatsEnabled = 0;
+FAutoConsoleVariableRef StatsVariable(TEXT("Hyperbelt.Stats"), StatsEnabled, TEXT("1: log what Hyperbelt costs this machine every 10 s."));
+int32 ClientMaxSteps = 256;
+FAutoConsoleVariableRef ClientMaxStepsVariable(TEXT("Hyperbelt.ClientMaxSteps"), ClientMaxSteps,
+                                               TEXT("Most belt steps a joined player's machine runs per chain per frame (256). Display only."));
+// Joined players' belt work since the last stats line; chains tick on worker threads.
+std::atomic<int64> ClientChains{0}, ClientSteps{0}, ClientIdleSkipped{0};
+std::atomic<uint64> ClientCycles{0};
+bool LogClientStats(float)
+{
+    static double LastLog = FPlatformTime::Seconds();
+    static uint64 LastFrame = GFrameCounter;
+    const double Now = FPlatformTime::Seconds();
+    const uint64 Frames = FMath::Max<uint64>(GFrameCounter - LastFrame, 1);
+    const int64 Chains = ClientChains.exchange(0), Steps = ClientSteps.exchange(0), Skipped = ClientIdleSkipped.exchange(0);
+    const uint64 Cycles = ClientCycles.exchange(0);
+    if (StatsEnabled)
+        UE_LOG(LogHyperbelt, Display,
+               TEXT("Stats, last %.0f s at %.0f fps: as a joined player, %.1f fast belt chains, %.1f steps and %.1f idle steps skipped per frame, "
+                    "%.3f ms of belt work per frame (all threads); step cap %d. Fast pass (host): see its own line every minute."),
+               Now - LastLog, Frames / (Now - LastLog), double(Chains) / Frames, double(Steps) / Frames, double(Skipped) / Frames,
+               FPlatformTime::ToMilliseconds64(Cycles) / Frames, ClientMaxSteps);
+    LastLog = Now;
+    LastFrame = GFrameCounter;
+    return true;
+}
+
 // A belt's speed lives on the belt and, copied, on its segments of the chain that moves its items. This sets the
 // belt's; UpdateChains then copies it to the segments of every chain touched, once per chain however many of its
 // belts changed (a save's worth of belts used to scan its chain once per belt). Game thread only.
@@ -287,6 +328,9 @@ AHyperbeltSubsystem *SpeedStore(const UObject *Context)
 
 float ChainSpeed(AFGConveyorChainActor *Chain)
 {
+    // Called for every chain, vanilla ones too, on every sub-step: a chain whose belts share one speed needs one look.
+    if (!Chain->HasVariableSpeedBelts() && Chain->GetChainSegments().Num())
+        return Chain->GetChainSegments()[0].Speed;
     float Speed = 0.f;
     for (const FConveyorChainSplineSegment &Segment : Chain->GetChainSegments())
         Speed = FMath::Max(Speed, Segment.Speed);
@@ -297,7 +341,7 @@ float ChainSpeed(AFGConveyorChainActor *Chain)
 struct FChainState
 {
     int32 Lead = INDEX_NONE, Tail = INDEX_NONE;
-    float Front = 0.f;
+    float Front = 0.f, Back = 0.f; // Back: the last item's offset, so items still closing up on a stopped front count as moving
     bool operator==(const FChainState &) const = default;
 };
 FChainState StateOf(AFGConveyorChainActor *Chain)
@@ -312,6 +356,9 @@ FChainState StateOf(AFGConveyorChainActor *Chain)
     if (State.Lead != INDEX_NONE)
         if (const FConveyorBeltItem *Item = Chain->GetItemForIndex(State.Lead))
             State.Front = Item->Offset;
+    if (State.Tail != INDEX_NONE)
+        if (const FConveyorBeltItem *Item = Chain->GetItemForIndex(State.Tail))
+            State.Back = Item->Offset;
     return State;
 }
 
@@ -331,7 +378,7 @@ thread_local bool bInFastPass = false;
 uint8 *CurrentSubStep = nullptr, *CurrentSubStepMax = nullptr;
 // Stats for the log, server only.
 int32 PassChains = 0, PassSinks = 0, PassRounds = 0, PassTicks = 0, Skipped = 0;
-uint64 PassCycles = 0;
+uint64 PassCycles = 0, StepCycles = 0; // all of the pass, and the part spent in the game's own ticks
 uint32 PassFrames = 0;
 // Belt time a capped frame could not step (seconds), made up by later frames' spare rounds. Game thread only.
 float Carry = 0.f;
@@ -404,12 +451,28 @@ void ChainTick(TCallScope<void (*)(AFGConveyorChainActor *, float)> &Scope, AFGC
     }
     // Clients (moving items for display) and the fast pass at very low fps: never move an item more than
     // MaxStepDistance per call, which is where the game's chain starts losing items.
-    const int32 Steps = FMath::Clamp(FMath::CeilToInt32(Speed * DeltaTime / MaxStepDistance), 1, MaxRounds);
+    const bool bClient = !Chain->HasAuthority();
+    const int32 Steps = FMath::Clamp(FMath::CeilToInt32(Speed * DeltaTime / MaxStepDistance), 1, bClient ? FMath::Max(ClientMaxSteps, 1) : MaxRounds);
     if (Steps == 1)
         return;
+    const uint64 Start = bClient ? FPlatformTime::Cycles64() : 0;
     // Calling the scope runs the game's original tick and marks it done, so it is not run again.
-    for (int32 i = 0; i < Steps; ++i)
-        Scope(Chain, DeltaTime / Steps);
+    // On a client, an idle chain (empty, or backed up: nothing entered, left or moved at the front in the first step) skips
+    // its other steps, as the server's fast pass does. Every chain in view paid them all before, 40 a frame for a
+    // 120,000/min belt at 60 fps, which cost players joining a server most of their frame rate.
+    const FChainState Before = bClient ? StateOf(Chain) : FChainState{};
+    Scope(Chain, DeltaTime / Steps);
+    int32 Ran = 1;
+    if (!bClient || Before.Front < 0.f || StateOf(Chain) != Before) // Front < 0: the chain's fields were not found, never skip
+        for (; Ran < Steps; ++Ran)
+            Scope(Chain, DeltaTime / Steps);
+    if (bClient)
+    {
+        ClientChains.fetch_add(1, std::memory_order_relaxed);
+        ClientSteps.fetch_add(Ran, std::memory_order_relaxed);
+        ClientIdleSkipped.fetch_add(Steps - Ran, std::memory_order_relaxed);
+        ClientCycles.fetch_add(FPlatformTime::Cycles64() - Start, std::memory_order_relaxed);
+    }
 }
 
 // Game thread, after the factory tick and the fast pass, so no chain is mid-tick or queued for the pass.
@@ -551,6 +614,7 @@ void FastPass(AFGBuildableSubsystem *, float DeltaTime, ELevelTick TickType)
         }
     };
     int32 Ran = 0;
+    const uint64 StepStart = FPlatformTime::Cycles64();
     bInFastPass = true;
     for (int32 Round = 0; Round < Rounds; ++Round)
         for (int32 Next = RoundStart[Round]; Next < RoundStart[Round + 1]; ++Next)
@@ -574,6 +638,7 @@ void FastPass(AFGBuildableSubsystem *, float DeltaTime, ELevelTick TickType)
             Ran += Entry.Full - 1 + (Sink ? Entry.Full : 0);
         }
     bInFastPass = false;
+    StepCycles += FPlatformTime::Cycles64() - StepStart;
     NowStates.Reset();
     for (const FFast &Entry : Fast)
         if (Entry.Kind == FFast::Chain && IsValid(Entry.Actor))
@@ -606,14 +671,14 @@ void FastPass(AFGBuildableSubsystem *, float DeltaTime, ELevelTick TickType)
     const uint64 Frames = GFrameCounter - LastFrame;
     UE_LOG(LogHyperbelt, Display,
            TEXT("Fast pass, last %.0f s: fastest belt %.0f items/min, %.1f chains, %.1f end buildings, %.1f rounds and %.1f steps per frame (%.1f more skipped as idle); "
-                "%.3f ms per frame (%llu frames, %.0f fps)"),
+                "%.3f ms per frame, %.3f of it in belt and building ticks (%llu frames, %.0f fps)"),
            Seconds, FastestSeen.exchange(0.f) / AFGBuildableConveyorBase::ITEM_SPACING * 60.f, float(PassChains) / PassFrames,
-           float(PassSinks) / PassFrames, float(PassRounds) / PassFrames, float(PassTicks) / PassFrames, float(Skipped) / PassFrames, FPlatformTime::ToMilliseconds64(PassCycles) / PassFrames, Frames,
+           float(PassSinks) / PassFrames, float(PassRounds) / PassFrames, float(PassTicks) / PassFrames, float(Skipped) / PassFrames, FPlatformTime::ToMilliseconds64(PassCycles) / PassFrames, FPlatformTime::ToMilliseconds64(StepCycles) / PassFrames, Frames,
            Frames / Seconds);
     LastLog = Now;
     LastFrame = GFrameCounter;
     PassChains = PassSinks = PassRounds = PassTicks = Skipped = 0;
-    PassCycles = 0;
+    PassCycles = StepCycles = 0;
     PassFrames = 0;
 }
 // The belt a use or look-at hook was called for. These functions come from IFGUseableInterface, and the hook lands on
@@ -694,6 +759,28 @@ void FluxUse(TCallScope<void (*)(AFGBuildableConveyorBase *, AFGCharacterPlayer 
     if (HUD)
         HUD->OpenInteractUI(UHyperbeltSpeedWidget::StaticClass(), Self);
 }
+// The shared Hyper build menu tab. Hyperbelt, Hyperpipes and Hyperspawner each define one and each takes the first of
+// these that is loaded, so every installed mod lands in the same tab. Keep this list the same in all three mods.
+constexpr float HyperTabPriority = 3.5f;  // between Logistics (3) and Organization (4)
+const TCHAR *const HyperTabKey = TEXT("HyperTab");
+// The setting as last applied. ApplySpeeds re-runs every descriptor's Setup (their names carry the speeds) whenever a save's
+// speeds arrive, which copies the vanilla place back; Setup puts them straight back in the tab while this is on.
+bool bInHyperTab = false;
+UClass *HyperTab()
+{
+    for (const TCHAR *Path : {TEXT("/Script/Hyperbelt.HyperbeltHyperCategory"), TEXT("/Script/Hyperpipes.HyperpipesHyperCategory"),
+                              TEXT("/Script/Hyperspawner.HyperspawnerHyperCategory")})
+        if (UClass *Tab = FindObject<UClass>(nullptr, Path))
+            return Tab;
+    return UHyperbeltHyperCategory::StaticClass();
+}
+UConfigPropertyBool *HyperTabSetting(const UGameInstance *Instance)
+{
+    auto *Manager = Instance ? Instance->GetSubsystem<UConfigManager>() : nullptr;
+    auto *Root = Manager ? Manager->GetConfigurationRootSection(FConfigId{TEXT("Hyperbelt"), FString()}) : nullptr;
+    auto *Found = Root ? Root->SectionProperties.Find(HyperTabKey) : nullptr;
+    return Found ? Cast<UConfigPropertyBool>(*Found) : nullptr;
+}
 } // namespace
 
 void UHyperbeltDescriptor::Setup(UClass *Buildable, const UObject *Vanilla, const FText &Name, const FText &Description,
@@ -716,6 +803,14 @@ void UHyperbeltDescriptor::Setup(UClass *Buildable, const UObject *Vanilla, cons
         UHyperbeltSubCategory::Follow(Ours, mSubCategories[0]);
         mSubCategories = {Ours};
     }
+    InlineCategory = mCategory;
+    if (bInHyperTab)
+        PlaceInMenu(true);
+}
+void UHyperbeltDescriptor::PlaceInMenu(bool InHyperTab)
+{
+    if (InlineCategory)
+        mCategory = InHyperTab ? HyperTab() : InlineCategory.Get();
 }
 
 UHyperbeltSubCategory::UHyperbeltSubCategory()
@@ -730,7 +825,46 @@ void UHyperbeltSubCategory::Follow(UClass *Ours, TSubclassOf<UFGCategory> Vanill
 {
     // The menu sorts sections by priority, lowest first. A hair above the vanilla section puts ours straight after it.
     // ponytail: assumes no vanilla section sits within 0.01 of another; read the next one's priority if that changes.
-    Ours->GetDefaultObject<UHyperbeltSubCategory>()->mMenuPriority = Vanilla.GetDefaultObject()->GetMenuPriorityFromInstance() + 0.01f;
+    if (!bInHyperTab) // in the tab, Place set the section's order there; a re-run Setup must not undo it
+        Ours->GetDefaultObject<UHyperbeltSubCategory>()->mMenuPriority = Vanilla.GetDefaultObject()->GetMenuPriorityFromInstance() + 0.01f;
+}
+void UHyperbeltSubCategory::Place(UClass *Ours, bool InHyperTab, float InTab)
+{
+    static TMap<UClass *, float> Inline;  // Follow's priority, kept for switching back
+    float &Priority = Ours->GetDefaultObject<UHyperbeltSubCategory>()->mMenuPriority;
+    float &Kept = Inline.FindOrAdd(Ours, Priority);
+    Priority = InHyperTab ? InTab : Kept;
+}
+
+UHyperbeltHyperCategory::UHyperbeltHyperCategory()
+{
+    mDisplayName = NSLOCTEXT("Hyperbelt", "HyperTab", "Hyper");
+    mMenuPriority = HyperTabPriority;
+    if (auto *Texture = LoadObject<UTexture2D>(nullptr, TEXT("/Hyperbelt/Icons/T_HyperCategory_128.T_HyperCategory_128"), nullptr, LOAD_NoWarn))
+        mCategoryIcon = FSlateImageBrush(Texture, FVector2D(128, 128));
+}
+
+UHyperbeltConfig::UHyperbeltConfig()
+{
+    ConfigId = FConfigId{TEXT("Hyperbelt"), FString()};
+    DisplayName = NSLOCTEXT("Hyperbelt", "ConfigName", "Hyperbelt");
+    Description = NSLOCTEXT("Hyperbelt", "ConfigDescription", "Your own game's preferences; they change nothing for other players.");
+    // SML only draws its Blueprint property classes (the native ones draw an empty panel), as Teleport Logistics found.
+    static ConstructorHelpers::FClassFinder<UConfigPropertySection> SectionClass(TEXT("/SML/Interface/UI/Menu/Mods/ConfigProperties/BP_ConfigPropertySection"));
+    static ConstructorHelpers::FClassFinder<UConfigPropertyBool> BoolClass(TEXT("/SML/Interface/UI/Menu/Mods/ConfigProperties/BP_ConfigPropertyBool"));
+    auto *Section = Cast<UConfigPropertySection>(CreateDefaultSubobject(TEXT("RootSection"), UConfigPropertySection::StaticClass(),
+                                                                         SectionClass.Succeeded() ? SectionClass.Class.Get() : UConfigPropertySection::StaticClass(), true, false));
+    if (auto *Layout = Cast<UCP_Section>(Section))
+        Layout->WidgetType = ECP_SectionWidgetType::CPS_Vertical;
+    auto *Tab = Cast<UConfigPropertyBool>(CreateDefaultSubobject(TEXT("HyperTab"), UConfigPropertyBool::StaticClass(),
+                                                                  BoolClass.Succeeded() ? BoolClass.Class.Get() : UConfigPropertyBool::StaticClass(), true, false));
+    Tab->DisplayName = NSLOCTEXT("Hyperbelt", "HyperTabName", "Show in the Hyper build menu tab");
+    Tab->Tooltip = NSLOCTEXT("Hyperbelt", "HyperTabTip",
+                             "Off: Hyperbelts and Hyperlifts sit in the Logistics tab, each just after the vanilla belts or lifts.\n\nOn: they "
+                             "move to their own Hyper tab, which Hyperpipes and Hyperspawner share when installed.");
+    Tab->DefaultValue = Tab->Value = false;
+    Section->SectionProperties.Add(HyperTabKey, Tab);
+    RootSection = Section;
 }
 
 UHyperbeltRecipe::UHyperbeltRecipe()
@@ -745,6 +879,20 @@ UHyperbeltSchematic::UHyperbeltSchematic()
     mTimeToComplete = 3.f;
     mUnlocks.Add(CreateDefaultSubobject<UHyperbeltUnlock>(TEXT("Recipes")));
 }
+void UHyperbeltGameInstanceModule::PlaceInMenu()
+{
+    const UConfigPropertyBool *Setting = HyperTabSetting(GetGameInstance());
+    const bool InTab = Setting && Setting->Value;
+    bInHyperTab = InTab;
+    for (TObjectIterator<UClass> It; It; ++It)
+        if (It->IsChildOf<UHyperbeltDescriptor>())
+            It->GetDefaultObject<UHyperbeltDescriptor>()->PlaceInMenu(InTab);
+    // Section order in the Hyper tab: Hyperbelts, Hyperlifts, then Hyperpipes (3) and Hyperspawner's Spawners (4).
+    UHyperbeltSubCategory::Place(UHyperbeltSubCategory::StaticClass(), InTab, 1.f);
+    UHyperbeltSubCategory::Place(UHyperliftSubCategory::StaticClass(), InTab, 2.f);
+    UE_LOG(LogHyperbelt, Display, TEXT("Build menu: %s (tab %s)"), InTab ? TEXT("Hyper tab") : TEXT("inline"), *GetNameSafe(HyperTab()));
+}
+
 void UHyperbeltSchematic::Setup(const FText &Name, const FText &Description, const TArray<FItemAmount> &Cost, UTexture2D *Icon)
 {
     mDisplayName = Name;
@@ -759,6 +907,7 @@ UHyperbeltGameInstanceModule::UHyperbeltGameInstanceModule()
 {
     bRootModule = true;
     RemoteCallObjects.Add(UHyperbeltRemoteCallObject::StaticClass());
+    ModConfigurations.Add(UHyperbeltConfig::StaticClass());
 }
 
 void UHyperbeltGameInstanceModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
@@ -803,6 +952,13 @@ void UHyperbeltGameInstanceModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
         }
     }
     Super::DispatchLifecycleEvent(Phase);
+    if (Phase == ELifecyclePhase::POST_INITIALIZATION)
+    {
+        // Every mod's tab class exists by now, so HyperTab() picks the same one in all three.
+        if (auto *Tab = HyperTabSetting(GetGameInstance()))
+            Tab->OnPropertyValueChanged.AddUniqueDynamic(this, &UHyperbeltGameInstanceModule::PlaceInMenu);
+        PlaceInMenu();
+    }
     if (Phase != ELifecyclePhase::INITIALIZATION)
         return;
     ApplySpeeds(DefaultSpeeds);
@@ -826,6 +982,7 @@ void UHyperbeltGameInstanceModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
     GiveLiftsTheirParts();
     GiveMaterialsBuildEffects();
     FindSubStepCounters();
+    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateStatic(&LogClientStats), 10.f);
     SUBSCRIBE_METHOD(AFGConveyorChainActor::Factory_Tick, &ChainTick);
     SUBSCRIBE_METHOD_AFTER(AFGBuildableSubsystem::TickFactory, &FastPass);
     SUBSCRIBE_METHOD_AFTER(AFGBuildableSubsystem::TickFactory, &RebuildChains);
@@ -1127,7 +1284,9 @@ void AHyperbeltSubsystem::OnBuilt(AFGBuildable *Buildable)
         const int32 Before = Records.Num();
         Place(Belt);
         UpdateChains(GetWorld());
-        if (Records.Num() != Before)
+        // Only a speed other than its tier's reaches Shown; Publish walks every record, so a big blueprint with "keep placed
+        // speed" on (a record per belt) published once per belt.
+        if (Records.Num() != Before && Find(Belt) && *Find(Belt) != ClassSpeed(Belt))
             Publish();
     }
 }
@@ -1182,19 +1341,31 @@ void AHyperbeltSubsystem::OnRep_Speeds()
             PerMinute[Tier] = TierSpeeds[Tier];
         ApplySpeeds(PerMinute);
     }
-    OnRep_Shown();
-}
-
-// Clients: every belt its own speed. Runs again whenever a belt in Shown comes into range.
-// ponytail: walks every conveyor per change (a typed Flux speed, a slider); diff old vs new Shown if big saves hitch.
-void AHyperbeltSubsystem::OnRep_Shown()
-{
+    // A tier speed changed (rare: a slider), so every belt not in Shown takes its class's new speed; Shown then goes on top.
     for (TActorIterator<AFGBuildableConveyorBase> It(GetWorld()); It; ++It)
         if (HyperClasses.Contains(It->GetClass()))
             SetBeltSpeed(*It, ClassSpeed(*It));
+    AppliedShown.Reset();
+    OnRep_Shown();
+}
+
+// Clients: every belt in Shown its own speed. Runs again whenever a belt in Shown comes into range, which can be often
+// while flying over a big base, so only belts whose speed changed are touched (it walked every conveyor before).
+void AHyperbeltSubsystem::OnRep_Shown()
+{
+    TMap<TWeakObjectPtr<AFGBuildableConveyorBase>, float> Now;
+    Now.Reserve(Shown.Num());
     for (const FHyperbeltRecord &Record : Shown)
         if (Record.Belt)
-            SetBeltSpeed(Record.Belt, Record.Speed);
+            Now.Add(Record.Belt, Record.Speed);
+    for (const TPair<TWeakObjectPtr<AFGBuildableConveyorBase>, float> &Was : AppliedShown)
+        if (AFGBuildableConveyorBase *Belt = Was.Key.Get(); Belt && !Now.Contains(Was.Key))
+            SetBeltSpeed(Belt, ClassSpeed(Belt)); // dropped from Shown: back to its tier's speed
+    for (const TPair<TWeakObjectPtr<AFGBuildableConveyorBase>, float> &Is : Now)
+        if (const float *Was = AppliedShown.Find(Is.Key); !Was || *Was != Is.Value)
+            if (AFGBuildableConveyorBase *Belt = Is.Key.Get()) // null once dismantled, before garbage collection
+                SetBeltSpeed(Belt, Is.Value);
+    AppliedShown = MoveTemp(Now);
     UpdateChains(GetWorld());
 }
 

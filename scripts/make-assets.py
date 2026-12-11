@@ -66,6 +66,7 @@ tools.import_asset_tasks([import_task("derived/SM_HyperbeltMk%d.obj" % tier, opt
                          + [import_task("icons/Icon_%sMk%d.png" % (part, tier), destination="/Hyperbelt/Icons")
                             for tier in TIERS for part in ("Hyperbelt", "Hyperlift")]
                          + [import_task("icons/Icon_HyperbeltResearch.png", destination="/Hyperbelt/Icons"),
+                            import_task("icons/T_HyperCategory_128.png", destination="/Hyperbelt/Icons"),
                             import_task("T_HyperbeltUI_Plate.png", destination="/Hyperbelt/UI")])
 
 
@@ -85,6 +86,7 @@ def ui_icon(name):
     return icon
 
 
+ui_icon("Icons/T_HyperCategory_128")  # the shared Hyper build menu tab
 ui_icon("UI/T_HyperbeltUI_Plate")  # the Flux speed window's panel (Hyperbelt/Resources/SFUIKIT-NOTICE.md)
 L = unreal.MaterialEditingLibrary
 parent = unreal.EditorAssetLibrary.load_asset("/Game/FactoryGame/MasterMaterials/MM_ConveyorBelt")
@@ -188,6 +190,23 @@ normal.set_editor_property("compression_settings", unreal.TextureCompressionSett
 unreal.EditorAssetLibrary.save_loaded_asset(normal)
 
 
+def add_lods(mesh, name):
+    """Half the triangles from 30% of the screen and a fifth from 10%, so distant lifts cost what distant vanilla ones
+    do (they were full detail at any range). Not on belts: their mesh bends along the spline, and a reduced one kinks."""
+    options = unreal.StaticMeshReductionOptions()
+    options.set_editor_property("auto_compute_lod_screen_size", False)
+    levels = []
+    for triangles, screen in ((1.0, 1.0), (0.5, 0.3), (0.2, 0.1)):
+        level = unreal.StaticMeshReductionSettings()
+        level.set_editor_property("percent_triangles", triangles)
+        level.set_editor_property("screen_size", screen)
+        levels.append(level)
+    options.set_editor_property("reduction_settings", levels)
+    editor = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem) or unreal.new_object(unreal.StaticMeshEditorSubsystem)  # as Teleport Logistics: none in a commandlet
+    if editor.set_lods(mesh, options) != 3:
+        raise RuntimeError("Could not make LODs for " + name)
+
+
 def material_instance(name, parent):
     material = tools.create_asset(name, "/Hyperbelt", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
     L.set_material_instance_parent(material, parent)
@@ -233,6 +252,7 @@ for tier in TIERS:
             mesh.set_material(index, lights if slot.startswith("Light") else recoloured[path])
         if len(slots) != 2:
             raise RuntimeError("SM_Hyperlift%sMk%d has material slots %s, expected Vanilla and Light" % (part, tier, slots))
+        add_lods(mesh, "SM_Hyperlift%sMk%d" % (part, tier))
         if not unreal.EditorAssetLibrary.save_loaded_asset(mesh):
             raise RuntimeError("Could not save SM_Hyperlift%sMk%d" % (part, tier))
 

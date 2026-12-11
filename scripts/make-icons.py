@@ -374,7 +374,30 @@ def flat_icon(size=128, ss=4):
     return rgba.reshape(size, ss, size, ss, 4).mean((1, 3))
 
 
+def hyper_tab_icon(size=128, ss=8):
+    """The shared Hyper build menu tab: a white italic H with speed lines, solid like the game's own tab icons.
+    Hyperpipes and Hyperspawner draw the same one; keep the three copies alike."""
+    from PIL import Image, ImageDraw
+    n = size * ss
+    image = Image.new("L", (n, n), 0)
+    draw = ImageDraw.Draw(image)
+    lean = 0.22  # italic slant, x per unit of height
+
+    def bar(x0, y0, x1, y1):  # a slanted box in a 0..100 square, 4 units of margin
+        k = n * 0.92 / 100
+
+        def at(x, y):
+            return (n * 0.04 + (x + lean * (100 - y) - 12) * k, n * 0.04 + y * k)
+        draw.polygon([at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)], fill=255)
+    bar(34, 10, 52, 90), bar(70, 10, 88, 90), bar(40, 41, 82, 59)  # the H
+    for y, length in ((22, 22), (48, 30), (74, 22)):                 # speed lines
+        bar(30 - length, y, 26, y + 7)
+    alpha = np.asarray(image.resize((size, size), Image.Resampling.LANCZOS), np.float32) / 255
+    return np.dstack([np.full(alpha.shape + (3,), 245 / 255), alpha])
+
+
 save_png(root / "Hyperbelt" / "Resources" / "Icon128.png", flat_icon())
+save_png(assets / "icons" / "T_HyperCategory_128.png", hyper_tab_icon())
 if "--previews" in sys.argv:
     dark = (0.16, 0.17, 0.19)
     for tier in TIERS:

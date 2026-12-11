@@ -23,7 +23,7 @@ if [[ -f "$root/$plugin/$plugin.uplugin" ]] && grep -q '"CanContainContent": tru
     mkdir -p "$dest/Content"
     "$engine/Engine/Binaries/Linux/UnrealEditor-Cmd" "$project" -run=pythonscript "-script=$root/scripts/make-assets.py" \
         -unattended -nosplash -nullrhi -DDC-ForceMemoryCache
-    for asset in {Build,Desc,Recipe}_Hyper{belt,lift}Mk{1..7} {SM,MI}_HyperbeltMk{1..7} MI_Hyperbelt{Frame,Strip}Mk{1..7} T_HyperbeltFrame_BC_Mk{1..7} MI_Hyperlift{,Mid,Housing}Mk{1..7} SM_Hyperlift{Bottom,Mid,Top}Mk{1..7} Icons/Icon_Hyper{belt,lift}Mk{1..7} Research_HyperbeltMk{1..7} ResearchTree_Hyperbelt UI/T_HyperbeltUI_Plate; do
+    for asset in {Build,Desc,Recipe}_Hyper{belt,lift}Mk{1..7} {SM,MI}_HyperbeltMk{1..7} MI_Hyperbelt{Frame,Strip}Mk{1..7} T_HyperbeltFrame_BC_Mk{1..7} MI_Hyperlift{,Mid,Housing}Mk{1..7} SM_Hyperlift{Bottom,Mid,Top}Mk{1..7} Icons/Icon_Hyper{belt,lift}Mk{1..7} Research_HyperbeltMk{1..7} ResearchTree_Hyperbelt UI/T_HyperbeltUI_Plate Icons/T_HyperCategory_128; do
         [[ -f "$dest/Content/$asset.uasset" ]] || { echo "Missing generated asset: $asset" >&2; exit 1; }
     done
 fi

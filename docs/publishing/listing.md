@@ -34,7 +34,7 @@ Hyperbelt does neither. It steps only the fast belts and the buildings on their 
 ## Quick start
 
 1. Research **Hyperbelt Mk.1** in the MAM.
-2. Build a Hyperbelt or Hyperlift from the build menu: they have their own **Hyperbelts** and **Hyperlifts** sections, after Conveyor Belts and Conveyor Lifts.
+2. Build a Hyperbelt or Hyperlift from the build menu: they have their own **Hyperbelts** and **Hyperlifts** sections, after Conveyor Belts and Conveyor Lifts. Prefer them in one place? Pause menu > **Mods** > **Hyperbelt** > **Show in the Hyper build menu tab** moves them to their own **Hyper** tab, shared with Hyperpipes and Hyperspawner when installed.
 3. Turn a tier up or down in pause menu > **Session Settings**.
 
 | Tier | Default speed | Research (MAM) | Belt (lift costs double) |

@@ -3,7 +3,9 @@
 #include "FGRecipe.h"
 #include "FGRemoteCallObject.h"
 #include "FGSaveInterface.h"
+#include "FGBuildCategory.h"
 #include "FGBuildSubCategory.h"
+#include "Configuration/ModConfiguration.h"
 #include "FGSchematic.h"
 #include "Module/GameInstanceModule.h"
 #include "Module/GameWorldModule.h"
@@ -31,6 +33,30 @@ class HYPERBELT_API UHyperbeltDescriptor : public UFGBuildingDescriptor
     GENERATED_BODY()
   public:
     void Setup(UClass *Buildable, const UObject *VanillaDescriptor, const FText &Name, const FText &Description, int32 Tier);
+    /** Into the shared Hyper tab, or back to the inline place Setup copied from the vanilla part. */
+    void PlaceInMenu(bool InHyperTab);
+
+  private:
+    TSubclassOf<UFGCategory> InlineCategory;
+};
+
+/** The shared "Hyper" build menu tab (pause menu > Mods > Hyperbelt). Hyperpipes and Hyperspawner define the same tab; all
+ *  three use the first one loaded (see HyperTab in Hyperbelt.cpp), so one tab holds whichever are installed. */
+UCLASS()
+class HYPERBELT_API UHyperbeltHyperCategory : public UFGBuildCategory
+{
+    GENERATED_BODY()
+  public:
+    UHyperbeltHyperCategory();
+};
+
+/** Client-side preferences (pause menu > Mods): where the build menu shows Hyperbelt's parts. */
+UCLASS()
+class HYPERBELT_API UHyperbeltConfig : public UModConfiguration
+{
+    GENERATED_BODY()
+  public:
+    UHyperbeltConfig();
 };
 
 /** Build menu sections of their own, each just after its vanilla one: Conveyor Belts, Hyperbelts, Conveyor Lifts, Hyperlifts. */
@@ -41,6 +67,8 @@ class HYPERBELT_API UHyperbeltSubCategory : public UFGBuildSubCategory
   public:
     UHyperbeltSubCategory();
     static void Follow(UClass *Ours, TSubclassOf<UFGCategory> Vanilla);
+    /** Inline: just after the vanilla section (Follow). In the Hyper tab: InTab, Hyperpipes and Hyperspawner's after. */
+    static void Place(UClass *Ours, bool InHyperTab, float InTab);
 };
 
 UCLASS()
@@ -87,6 +115,11 @@ class HYPERBELT_API UHyperbeltGameInstanceModule : public UGameInstanceModule
   public:
     UHyperbeltGameInstanceModule();
     virtual void DispatchLifecycleEvent(ELifecyclePhase Phase) override;
+
+  private:
+    /** Applies the "Show in the Hyper tab" setting; bound to its change so the build menu follows at once. */
+    UFUNCTION()
+    void PlaceInMenu();
 };
 UCLASS()
 class HYPERBELT_API UHyperbeltWorldModule : public UGameWorldModule
@@ -150,6 +183,8 @@ class HYPERBELT_API AHyperbeltSubsystem : public AModSubsystem, public IFGSaveIn
     // need every belt exact.
     UPROPERTY(ReplicatedUsing = OnRep_Shown)
     TArray<FHyperbeltRecord> Shown;
+    /** Clients: the speeds OnRep_Shown last set from Shown, so the next change only touches belts that differ. */
+    TMap<TWeakObjectPtr<AFGBuildableConveyorBase>, float> AppliedShown;
     int32 Publish();
     /** Each tier's speed in items a minute, for clients (the host reads the save's settings). */
     UPROPERTY(ReplicatedUsing = OnRep_Speeds)
