@@ -260,7 +260,8 @@ void CopyParentOverrides(UMaterialInterface *Material)
 // The build effect swaps each material for the one its UFGBuildEffectMaterialSwapAssetData names. Material instances
 // don't inherit that from their parent, so without it our belts and lifts play their build effect as a checkerboard.
 // Each of ours gets a copy of its vanilla parent's; the belt lights' parent is a master material, so they take the
-// Mk.6 belt frame's.
+// Mk.6 belt frame's. The lift's tube and lights are children of the storage shelf's material (scripts/make-assets.py), so
+// they take the Mk.6 lift tube's.
 void GiveMaterialsBuildEffects()
 {
     auto SwapOf = [](UMaterialInterface *Material) -> UFGBuildEffectMaterialSwapAssetData * {
@@ -271,6 +272,8 @@ void GiveMaterialsBuildEffects()
     };
     UMaterialInterface *BeltFrame = LoadObject<UMaterialInterface>(
         nullptr, TEXT("/Game/FactoryGame/Buildable/Factory/ConveyorBeltMk6/Material/MI_ConveyorBelt_Mk6_01.MI_ConveyorBelt_Mk6_01"));
+    UMaterialInterface *LiftTube = LoadObject<UMaterialInterface>(
+        nullptr, TEXT("/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk6/Material/MI_ConveyorLiftMid_Mk6.MI_ConveyorLiftMid_Mk6"));
     for (int32 Tier = 1; Tier <= Kinds; ++Tier)
         for (const TCHAR *Name : {TEXT("HyperbeltFrame"), TEXT("HyperbeltStrip"), TEXT("Hyperbelt"), TEXT("Hyperlift"),
                                   TEXT("HyperliftMid"), TEXT("HyperliftHousing")})
@@ -279,7 +282,8 @@ void GiveMaterialsBuildEffects()
             UMaterialInterface *Material = LoadObject<UMaterialInterface>(nullptr, *Path);
             if (!Material || Material->GetAssetUserData<UFGBuildEffectMaterialSwapAssetData>())
                 continue;
-            UFGBuildEffectMaterialSwapAssetData *Swap = SwapOf(Material);
+            UFGBuildEffectMaterialSwapAssetData *Swap =
+                SwapOf(FCString::Strcmp(Name, TEXT("Hyperlift")) == 0 || FCString::Strcmp(Name, TEXT("HyperliftMid")) == 0 ? LiftTube : Material);
             if (!Swap)
                 Swap = SwapOf(BeltFrame);
             if (!Swap)

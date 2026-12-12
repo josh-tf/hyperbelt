@@ -191,6 +191,11 @@ for tier in TIERS:
 # (the game's lift material with our 16 px textures). Glow kept at or below 1: brighter washed out to lavender (0.6.0).
 VANILLA_LIFT = {"Bottom": "ConveyorLiftMk1/Material/MI_ConveyorLift", "Mid": "ConveyorLiftMk6/Material/MI_ConveyorLiftMid_Mk6",
                 "Top": "ConveyorLiftMk1/Material/MI_ConveyorLift"}
+# The game's Mk.6 tube material glows in the building's secondary paint colour (bUseSeccondaryAsEmissiveColor), not its
+# Emissive Color, and a switch can't be changed here: the modding project's master material is a stub. The storage
+# shelf's material has the same switches otherwise, so our lights and tube are children of that, with the tube's textures.
+TIER_GLOW_LIFT = "StoragePlayer/Material/MI_StorageShelf"
+MID_TEXTURES = {"Albedo": "BC", "ReflectionMap": "Refl", "AOMasks": "AOMasks", "Normal": "N"}
 lift_options = unreal.FbxImportUI()
 lift_options.import_mesh = True
 lift_options.import_as_skeletal = False
@@ -238,6 +243,9 @@ def material_instance(name, parent):
 
 def finish(material):
     L.update_material_instance(material)
+    for switch, wanted in (("UseEmissive", True), ("bShouldReactToPower", False), ("bUseSeccondaryAsEmissiveColor", False)):
+        if L.get_material_instance_static_switch_parameter_value(material, switch) != wanted:
+            raise RuntimeError("%s would not glow in its tier colour: %s is not %s" % (material.get_name(), switch, wanted))
     if not unreal.EditorAssetLibrary.save_loaded_asset(material):
         raise RuntimeError("Could not save " + material.get_name())
     return material
@@ -253,17 +261,25 @@ for tier in TIERS:
     for texture in textures.values():
         texture.set_editor_property("filter", unreal.TextureFilter.TF_NEAREST)
         unreal.EditorAssetLibrary.save_loaded_asset(texture)
-    lights = material_instance("MI_HyperliftMk%d" % tier, unreal.EditorAssetLibrary.load_asset(base + VANILLA_LIFT["Mid"]))
+    lights = material_instance("MI_HyperliftMk%d" % tier, unreal.EditorAssetLibrary.load_asset(base + TIER_GLOW_LIFT))
     for name, texture in textures.items():
         L.set_material_instance_texture_parameter_value(lights, name, texture)
     L.set_material_instance_vector_parameter_value(lights, "Emissive Color", glow)
+    L.set_material_instance_scalar_parameter_value(lights, "Emissive Strenght", 3.0)  # as the game's Mk.6 tube
     finish(lights)
     recoloured = {}
     for part in PARTS:
         path = VANILLA_LIFT[part]
         if path not in recoloured:
             kind = "Mid" if part == "Mid" else "Housing"
-            recoloured[path] = material_instance("MI_Hyperlift%sMk%d" % (kind, tier), unreal.EditorAssetLibrary.load_asset(base + path))
+            recoloured[path] = material_instance("MI_Hyperlift%sMk%d" % (kind, tier), unreal.EditorAssetLibrary.load_asset(base + (TIER_GLOW_LIFT if part == "Mid" else path)))
+            if part == "Mid":
+                for name, suffix in MID_TEXTURES.items():
+                    texture = unreal.EditorAssetLibrary.load_asset(base + "ConveyorLiftMk6/Texture/TX_ConveyorLift_Mk6_" + suffix)
+                    L.set_material_instance_texture_parameter_value(recoloured[path], name, texture)
+                    if texture is None or L.get_material_instance_texture_parameter_value(recoloured[path], name) != texture:
+                        raise RuntimeError("MI_HyperliftMidMk%d did not take %s" % (tier, name))
+                L.set_material_instance_scalar_parameter_value(recoloured[path], "Emissive Strenght", 3.0)
             L.set_material_instance_vector_parameter_value(recoloured[path], "Emissive Color", glow)
             finish(recoloured[path])
         mesh = load("SM_Hyperlift%sMk%d" % (part, tier))
