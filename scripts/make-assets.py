@@ -96,12 +96,33 @@ BELT_FRAME = base + "ConveyorBeltMk6/Material/MI_ConveyorBelt_Mk6_01"
 BELT_STRIP = base + "ConveyorBeltMk6/Material/MI_ConveyorBelt_PowerStrip_MK6_01"
 LIFT_GLOW = {1: (0.03, 0.65, 1.0), 2: (1.0, 0.38, 0.02), 3: (1.0, 0.02, 0.7), 4: (0.06, 1.0, 0.1), 5: (1.0, 0.045, 0.027),
              6: (0.3, 0.1, 1.0), 7: (0.8, 0.8, 0.8)}  # linear; the sRGB tier colours
+
+
+def add_length_uv(mesh, name):
+    """The second UV set: U runs 0 to 1 along the segment and V across it, as on the game's belt. The build effect reads
+    how far along the belt a pixel is from it; without it a belt appears a whole segment at a time. OBJ holds only one set."""
+    editor = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem) or unreal.new_object(unreal.StaticMeshEditorSubsystem)
+    box = mesh.get_bounding_box()
+    height = box.max.z - box.min.z
+    # The planar mapping takes U from Z after the rotation (pitch 90 turns X into Z) and divides by the mesh's own size.
+    if not editor.add_uv_channel(mesh, 0) or not editor.generate_planar_uv_channel(
+            mesh, 0, 1, unreal.Vector(0, 0, height / 2), unreal.Rotator(roll=0, pitch=90, yaw=0), unreal.Vector2D(height / 200, 1)):
+        raise RuntimeError("Could not add the second UV set to " + name)
+    description = mesh.get_static_mesh_description(0)
+    for index in range(description.get_vertex_instance_count()):
+        corner = unreal.VertexInstanceID(index)
+        x = description.get_vertex_position(description.get_vertex_instance_vertex(corner)).x
+        if abs(description.get_vertex_instance_uv(corner, 1).x - x / 200) > 0.01:
+            raise RuntimeError("%s: the second UV set does not run along the belt" % name)
+
+
 for tier in TIERS:
     tier_mesh, masks = load("SM_HyperbeltMk%d" % tier), load("T_Hyperbelt_MREO_Mk%d" % tier)
     bounds = tier_mesh.get_bounds()
     # The spline deform reads distance along the belt from local X, so a rotated import would bend wrongly.
     if abs(bounds.origin.x - 100) > 1 or abs(bounds.box_extent.x - 100) > 1 or not 94 < bounds.box_extent.y < 100:
         raise RuntimeError("SM_HyperbeltMk%d was imported with the wrong axes" % tier)
+    add_length_uv(tier_mesh, "SM_HyperbeltMk%d" % tier)
     masks.set_editor_property("srgb", False)
     masks.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
     unreal.EditorAssetLibrary.save_loaded_asset(masks)
@@ -303,4 +324,10 @@ if not unreal.EditorAssetLibrary.save_loaded_asset(tree):
     raise RuntimeError("Could not save the research tree")
 if len(unreal.FGResearchTree.get_nodes(tree.generated_class())) != len(TIERS):
     raise RuntimeError("The research tree lost its nodes")
+# World textures load whole: streamed ones show dark, blurry low mips for a moment where a building is first placed.
+for path in unreal.EditorAssetLibrary.list_assets("/Hyperbelt", recursive=True):
+    texture = unreal.EditorAssetLibrary.load_asset(path)
+    if isinstance(texture, unreal.Texture2D) and texture.get_editor_property("lod_group") != unreal.TextureGroup.TEXTUREGROUP_UI:
+        texture.set_editor_property("never_stream", True)
+        unreal.EditorAssetLibrary.save_loaded_asset(texture)
 unreal.log("Hyperbelt: belt models, icons and research tree attached")

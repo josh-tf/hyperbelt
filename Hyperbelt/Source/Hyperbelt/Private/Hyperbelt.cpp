@@ -12,6 +12,7 @@
 #include "Brushes/SlateColorBrush.h"
 #include "Buildables/FGBuildableConveyorBase.h"
 #include "Buildables/FGBuildableConveyorBelt.h"
+#include "Engine/BlueprintGeneratedClass.h"
 #include "Engine/Font.h"
 #include "Engine/Texture2D.h"
 #include "FGHUD.h"
@@ -69,6 +70,7 @@
 #include "TimerManager.h"
 #include "Containers/Ticker.h"
 #include "HAL/IConsoleManager.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include <atomic>
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
@@ -84,6 +86,33 @@ class FHyperliftHeight
 {
 public:
     static void SetMaximum(AFGConveyorLiftHologram *Hologram, float Height) { Hologram->mMaximumHeight = Height; }
+};
+
+// Friend of AFGBuildEffectActor (Config/AccessTransformers.ini): the step that picks a part's build effect materials is private.
+// For a material with swap data of its own, which ours need (GiveMaterialsBuildEffects), the game sets the bare vanilla
+// effect material, so ours materialised in the vanilla look and then changed. This gives each mesh its own instance of
+// that effect material with our colours and textures on it, as the game does itself when the swap data is inherited.
+class FHyperbeltBuildEffect
+{
+public:
+    static void Hook()
+    {
+        SUBSCRIBE_METHOD(AFGBuildEffectActor::ResolveMaterial, [](auto &Scope, AFGBuildEffectActor *Effect, UMeshComponent *Mesh,
+                                                                  const TArray<UMaterialInterface *> &Overrides) {
+            const TArray<UMaterialInterface *> Before = Mesh ? Mesh->GetMaterials() : TArray<UMaterialInterface *>();
+            Scope(Effect, Mesh, Overrides);
+            for (int32 Slot = 0; Slot < Before.Num(); ++Slot)
+            {
+                auto *Ours = Cast<UMaterialInstance>(Before[Slot]);
+                const auto *Swap = Ours && Ours->GetPathName().StartsWith(TEXT("/Hyperbelt/")) ? Ours->GetAssetUserData<UFGBuildEffectMaterialSwapAssetData>() : nullptr;
+                if (!Swap || !Swap->mBuildEffect)
+                    continue;
+                UMaterialInstanceDynamic *Material = UMaterialInstanceDynamic::Create(Swap->mBuildEffect, Effect);
+                Material->CopyParameterOverrides(Ours);
+                Mesh->SetMaterial(Slot, Material);
+            }
+        });
+    }
 };
 
 namespace
@@ -204,6 +233,30 @@ void GiveLiftsTheirParts()
     }
 }
 
+// The build effect copies only the parameters an instance sets itself (CopyParameterOverrides), not those it inherits, so
+// without its parent's ours lost its normal map and settings while it materialised. Read from the game's own parent at
+// runtime: the copies in the modding project are older, and their spline offsets stop pipes and belts bending.
+// Each value is the one the instance already inherits, so its normal look does not change.
+template <typename ValueType>
+void AddMissing(TArray<ValueType> &Ours, const TArray<ValueType> &Parents)
+{
+    for (const ValueType &Value : Parents)
+        if (!Ours.ContainsByPredicate([&Value](const ValueType &Own) { return Own.ParameterInfo == Value.ParameterInfo; }))
+            Ours.Add(Value);
+}
+
+void CopyParentOverrides(UMaterialInterface *Material)
+{
+    auto *Ours = Cast<UMaterialInstance>(Material);
+    const auto *Parent = Ours ? Cast<UMaterialInstance>(Ours->Parent.Get()) : nullptr;
+    if (!Parent)
+        return;
+    AddMissing(Ours->ScalarParameterValues, Parent->ScalarParameterValues);
+    AddMissing(Ours->VectorParameterValues, Parent->VectorParameterValues);
+    AddMissing(Ours->DoubleVectorParameterValues, Parent->DoubleVectorParameterValues);
+    AddMissing(Ours->TextureParameterValues, Parent->TextureParameterValues);
+}
+
 // The build effect swaps each material for the one its UFGBuildEffectMaterialSwapAssetData names. Material instances
 // don't inherit that from their parent, so without it our belts and lifts play their build effect as a checkerboard.
 // Each of ours gets a copy of its vanilla parent's; the belt lights' parent is a master material, so they take the
@@ -234,6 +287,7 @@ void GiveMaterialsBuildEffects()
                 UE_LOG(LogHyperbelt, Warning, TEXT("%s has no build effect to copy"), *Path);
                 continue;
             }
+            CopyParentOverrides(Material);
             Material->AddToRoot();
             Material->AddAssetUserData(DuplicateObject(Swap, Material));
         }
@@ -243,6 +297,21 @@ void CopyProperty(UClass *Owner, const TCHAR *Name, const UObject *From, UObject
 {
     if (const FProperty *Property = Owner->FindPropertyByName(Name))
         Property->CopyCompleteValue_InContainer(To, From);
+}
+
+// A buildable's sparse data names its build effect (the belts' own starts at once). It is private to the vanilla package,
+// so our cooked Blueprints lose it and the game plays its default effect, which waits about 3 s before a belt appears.
+void GiveBuildEffect(UClass *Buildable)
+{
+    UObject *Defaults = Buildable->GetDefaultObject();
+    const UObject *Vanilla = Buildable->GetSuperClass()->GetDefaultObject();
+    // The vanilla lift has none either.
+    if (CastChecked<AFGBuildable>(Defaults)->GetBuildableSparseData() || !CastChecked<AFGBuildable>(Vanilla)->GetBuildableSparseData())
+        return;
+    CopyProperty(AFGBuildable::StaticClass(), TEXT("mBuildableSparseDataCDO"), Vanilla, Defaults);
+    // New belts copy only the properties on a list made when the class loaded, while this one was still empty.
+    if (auto *Blueprint = Cast<UBlueprintGeneratedClass>(Buildable))
+        Blueprint->UpdateCustomPropertyListForPostConstruction();
 }
 
 void SetText(UObject *Object, const TCHAR *Name, const FText &Value)
@@ -989,6 +1058,8 @@ void UHyperbeltGameInstanceModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
 #if !WITH_EDITOR
     GiveLiftsTheirParts();
     GiveMaterialsBuildEffects();
+    if (!IsRunningDedicatedServer())
+        FHyperbeltBuildEffect::Hook();
     FindSubStepCounters();
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateStatic(&LogClientStats), 10.f);
     SUBSCRIBE_METHOD(AFGConveyorChainActor::Factory_Tick, &ChainTick);
@@ -1134,6 +1205,7 @@ void ApplySpeeds(const float (&Wanted)[Tiers])
                                                                      "Speed is set per save under Session Settings in the pause menu."),
                               FText::AsNumber(FMath::RoundToInt(PerMinute)), Part.Use);
             UObject *Defaults = Buildable->GetDefaultObject();
+            GiveBuildEffect(Buildable);
             SpeedProperty->SetPropertyValue_InContainer(Defaults, Speed);
             HyperClasses.Add(Buildable, Kind);
             if (bFlux)
