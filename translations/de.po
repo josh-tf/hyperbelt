@@ -1,24 +1,34 @@
-# Hyperbelt German translation.
-# 
+# Hyperbelt German translation. Revised by PaulGrayson
+#
 msgid ""
 msgstr ""
 "Project-Id-Version: Hyperbelt\n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
 "Language-Team: \n"
 "Language: de\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Generator: Poedit 3.10\n"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,KeepName"
 msgid "Belts keep the speed they were placed with"
-msgstr "Gebaute Förderbänder behalten ihre Geschwindigkeit"
+msgstr "Bereits gebaute Förderbänder behalten ihre Geschwindigkeit"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,KeepTip"
-msgid "Off: changing a tier's speed changes every belt and lift of that tier.\n\nOn: each belt and lift keeps the speed its tier had when it was built, and a changed speed only applies to ones built afterwards. Belts already built keep the speed they have when this is turned on."
-msgstr "Aus: Eine geänderte Geschwindigkeit gilt für jedes Förderband und jeden Förderlift der Stufe.\n\nAn: Jedes Förderband und jeder Förderlift behält die Geschwindigkeit, die seine Stufe beim Bau hatte. Eine Änderung gilt nur für danach Gebautes. Bereits gebaute Förderbänder behalten die Geschwindigkeit, die sie beim Einschalten haben."
+msgid ""
+"Off: changing a tier's speed changes every belt and lift of that tier.\n"
+"\n"
+"On: each belt and lift keeps the speed its tier had when it was built, and a changed speed only applies to ones built afterwards. Belts already built keep the speed they have when this is turned on."
+msgstr ""
+"Aus: Die geänderte Geschwindigkeit gilt für jedes Förderband und jeden Förderlift dieser Stufe.\n"
+"\n"
+"An: Jedes Förderband und jeder Förderlift behält die Geschwindigkeit, die seine Stufe beim Bau hatte. Eine Änderung gilt nur für danach Gebautes. Bereits gebaute Förderbänder behalten die Geschwindigkeit."
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,SpeedName"
@@ -27,13 +37,19 @@ msgstr "Mk.{0}-Förderbänder und -Förderlifte: Gegenstände pro Minute"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,SpeedTip"
-msgid "How many items this tier carries per minute in this save, rounded to the nearest 100. Applies straight away, or only to belts built afterwards while belts keep the speed they were placed with.\n\nPerformance: free at vanilla speeds. Faster belts cost the host a little CPU per belt, more the faster they run; the rest of the factory is unaffected. Tested up to 120,000."
-msgstr "Wie viele Gegenstände diese Stufe in diesem Spielstand pro Minute befördert, auf 100 gerundet. Gilt sofort oder nur für danach gebaute Förderbänder, solange gebaute Förderbänder ihre Geschwindigkeit behalten.\n\nLeistung: Bei den Geschwindigkeiten des Grundspiels keine Einbußen. Schnellere Förderbänder kosten den Host etwas CPU-Leistung pro Band, je schneller, desto mehr; der Rest der Fabrik bleibt unberührt. Getestet bis 120.000."
+msgid ""
+"How many items this tier carries per minute in this save, rounded to the nearest 100. Applies straight away, or only to belts built afterwards while belts keep the speed they were placed with.\n"
+"\n"
+"Performance: free at vanilla speeds. Faster belts cost the host a little CPU per belt, more the faster they run; the rest of the factory is unaffected. Tested up to 120,000."
+msgstr ""
+"Wie viele Gegenstände diese Stufe in diesem Spielstand pro Minute befördert werden, auf volle 100 gerundet. Gilt sofort oder nur für danach gebaute Förderbänder, während bereits gebaute Förderbänder ihre Geschwindigkeit behalten.\n"
+"\n"
+"Leistung: Bei den Geschwindigkeiten des Grundspiels keine Einbußen. Schnellere Förderbänder kosten den Host etwas CPU-Leistung pro Band, je schneller, desto mehr; der Rest der Fabrik bleibt unberührt. Getestet bis 120.000."
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,BeltUse"
 msgid "Used to move resources between buildings."
-msgstr "Wird zum Transport von Ressourcen zwischen Gebäuden verwendet."
+msgstr "Wird verwendet, um Ressourcen zwischen Gebäuden zu befördern."
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,LiftUse"
@@ -43,7 +59,7 @@ msgstr "Wird verwendet, um Ressourcen zwischen Etagen zu befördern."
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,ResearchFlux"
 msgid "Unlocks the {0} and {1}: each run takes the speed you type into it, up to {2} resources per minute."
-msgstr "Schaltet {0} und {1} frei: Jeder Strang läuft mit der Geschwindigkeit, die du eingibst, bis zu {2} Ressourcen pro Minute."
+msgstr "Schaltet {0} und {1} frei: Jedes Band läuft mit der Geschwindigkeit, die du eingibst, bis zu {2} Ressourcen pro Minute."
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,ResearchInfo"
@@ -52,13 +68,21 @@ msgstr "Schaltet {0} und {1} frei: bis zu {2} Ressourcen pro Minute."
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,InfoFlux"
-msgid "Transports up to {0} resources per minute. {1}\nUse a placed one to type in the speed of its whole run."
-msgstr "Transportiert bis zu {0} Ressourcen pro Minute. {1}\nInteragiere nach dem Bau damit, um die Geschwindigkeit des ganzen Strangs einzugeben."
+msgid ""
+"Transports up to {0} resources per minute. {1}\n"
+"Use a placed one to type in the speed of its whole run."
+msgstr ""
+"Transportiert bis zu {0} Ressourcen pro Minute. {1}\n"
+"Interagiere nach dem Bau damit, um die Geschwindigkeit des ganzen Bandes einzugeben."
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,Info"
-msgid "Transports up to {0} resources per minute. {1}\nSpeed is set per save under Session Settings in the pause menu."
-msgstr "Transportiert bis zu {0} Ressourcen pro Minute. {1}\nDie Geschwindigkeit wird pro Spielstand im Pausenmenü unter „Sitzungseinstellungen“ (Session Settings) festgelegt."
+msgid ""
+"Transports up to {0} resources per minute. {1}\n"
+"Speed is set per save under Session Settings in the pause menu."
+msgstr ""
+"Transportiert bis zu {0} Ressourcen pro Minute. {1}\n"
+"Die Geschwindigkeit wird pro Spielstand im Pausenmenü unter „Mod Savegame Settings“ festgelegt."
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,BoxNow"
@@ -83,7 +107,7 @@ msgstr "{0} bis {1}, auf 100 gerundet. Gilt für alle damit verbundenen Flux-Fö
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,BoxSet"
 msgid "Set speed"
-msgstr "Übernehmen"
+msgstr "Geschwindigkeit übernehmen"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,BoxKeys"
@@ -122,8 +146,12 @@ msgstr "Geschwindigkeit einstellen: {0}, {1} pro Minute"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,LookAtFluxPrompt"
-msgid "{0}\n{1} per minute"
-msgstr "{0}\n{1} pro Minute"
+msgid ""
+"{0}\n"
+"{1} per minute"
+msgstr ""
+"{0}\n"
+"{1} pro Minute"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,LookAt"
@@ -153,7 +181,7 @@ msgstr "Hyperlifts"
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,ResearchTreeAfter"
 msgid "Conveyor belts and lifts far faster than Mk.6. Speeds are set per save under Session Settings in the pause menu."
-msgstr "Förderbänder und Förderlifte, weit schneller als Mk.6. Die Geschwindigkeiten werden pro Spielstand im Pausenmenü unter „Sitzungseinstellungen“ (Session Settings) festgelegt."
+msgstr "Förderbänder und Förderlifte, weit schneller als Mk.6. Die Geschwindigkeiten werden pro Spielstand im Pausenmenü unter „Mod Savegame Settings“ festgelegt."
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,HyperTab"
@@ -177,11 +205,16 @@ msgstr "Im Baumenü unter „Hyper“ anzeigen"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,HyperTabTip"
-msgid "Off: Hyperbelts and Hyperlifts sit in the Logistics tab, each just after the vanilla belts or lifts.\n\nOn: they move to their own Hyper tab, which Hyperpipes and Hyperspawner share when installed."
-msgstr "Aus: Hyperbelts und Hyperlifts stehen in der Registerkarte „Logistik“, jeweils direkt nach den Förderbändern und Förderliften des Grundspiels.\n\nAn: Sie kommen in eine eigene Registerkarte „Hyper“, die sich auch Hyperpipes und Hyperspawner teilen, falls installiert."
+msgid ""
+"Off: Hyperbelts and Hyperlifts sit in the Logistics tab, each just after the vanilla belts or lifts.\n"
+"\n"
+"On: they move to their own Hyper tab, which Hyperpipes and Hyperspawner share when installed."
+msgstr ""
+"Aus: Hyperbelts und Hyperlifts stehen in der Registerkarte „Logistik“, jeweils direkt nach den Förderbändern und Förderliften des Grundspiels.\n"
+"\n"
+"An: Sie kommen in eine eigene Registerkarte „Hyper“, die sich auch Hyperpipes und Hyperspawner teilen, falls installiert."
 
 #: Hyperbelt.h
 msgctxt "Hyperbelt,SettingsCategory"
 msgid "Hyperbelt"
 msgstr "Hyperbelt"
-
