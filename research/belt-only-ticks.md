@@ -108,3 +108,29 @@ sub-step uses, just for fewer actors.
 2. A splitter/merger manifold into manufacturers at 30k: no losses, and machines stay full.
 3. A big save with 3 × Mk.3 at 90k: compare fps against 0.7.0. This is the issue #5 case.
 4. Multiplayer client: belts still look right.
+
+## Mergers and the idle check (0.12.2, 2026-12-22)
+
+Found through [hypermachines#3](https://github.com/josh-tf/hypermachines/issues/3): refineries backed up behind a merger while
+the smelter after it stood empty.
+
+- **A merger holds one item and takes one a step.** It was stepped at its fastest input chain's speed, so it passed about
+  120 / 100 (item spacing over `MaxStepDistance`) = 1.2 times one input. It now gets its input chains' steps added up.
+- **A chain was idle if its state matched the last frame's end.** A short belt after a merger can pass items on and end every
+  frame empty, which looks the same. As an idle chain it got all its steps in the first round, before the merger's, and passed
+  one item a frame: 1,800 a minute at 30 fps, for good. A chain that changed after any step is no longer idle (`bMoved`).
+
+Scrap a minute into a smelter over a 190,000 belt (dedicated server, 30 fps, two 30 s windows, the second shown):
+
+| Into the merger | Smelter | Most possible | 0.12.1 | 0.12.2 |
+| --- | --- | --- | --- | --- |
+| No merger | Mk.6 | 90,000 | 90,002 | 90,008 |
+| 1 refinery, 190,000 (7 rigs, all alike) | Mk.6 | 90,000 | 1,795 | 90,008 |
+| 2 x 60,000 | Mk.6 | 120,000 | 74,810 | 119,543 |
+| 2 x 90,000 | Mk.6 | 120,000 | 110,814 | 119,998 |
+| 2 x 90,000 | Flux | 180,000 | 110,778 | 177,685 |
+| 2 x 120,000 | Flux | 180,000 | 146,750 | 180,008 |
+| 3 x 60,000 | Flux | 180,000 | 75,194 | 179,048 |
+| 2 x 190,000 | Flux | 180,000 | 180,004 | 180,012 |
+
+Inputs that add up to just what the machine wants still lose up to 1.5% (2 x 90,000 into 180,000).

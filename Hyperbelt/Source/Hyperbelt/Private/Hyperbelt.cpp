@@ -607,7 +607,7 @@ void FastPass(AFGBuildableSubsystem *, float DeltaTime, ELevelTick TickType)
     struct FFast
     {
         AActor *Actor; // a chain, or what takes items off one's end: a machine, storage, splitter or merger
-        float Speed;         // cm/s; an end building takes its fastest chain's
+        float Speed;         // cm/s; an end building takes its fastest chain's, a merger all its chains' together
         enum { Chain, Attachment, Factory } Kind;
         int32 Ticks = 0; // steps scheduled this frame
         int32 Full = 0;  // steps its speed needs this frame
@@ -616,6 +616,7 @@ void FastPass(AFGBuildableSubsystem *, float DeltaTime, ELevelTick TickType)
         // away. An end building is idle while every chain feeding it is; it then steps only with a woken chain.
         bool bIdle = false;
         FChainState Was;
+        bool bMoved = false; // it differed from Was after some step this frame, even if it ends the frame looking the same
         int32 Sink = INDEX_NONE;
     };
     static TArray<FFast> Fast;
@@ -644,7 +645,10 @@ void FastPass(AFGBuildableSubsystem *, float DeltaTime, ELevelTick TickType)
             continue;
         if (const int32 *SinkEntry = SinkAt.Find(Sink))
         {
-            Fast[*SinkEntry].Speed = FMath::Max(Fast[*SinkEntry].Speed, Speed);
+            // A merger passes one item a step whichever belt it came from, so it needs its inputs' steps added up: at its fastest
+            // input's, two 90,000 belts merged came out at 111,000. A machine takes from every belt each step.
+            float &Into = Fast[*SinkEntry].Speed;
+            Into = Fast[*SinkEntry].Kind == FFast::Attachment ? Into + Speed : FMath::Max(Into, Speed);
             Fast[*SinkEntry].bIdle &= Fast[At].bIdle;
             Fast[At].Sink = *SinkEntry;
         }
@@ -714,12 +718,14 @@ void FastPass(AFGBuildableSubsystem *, float DeltaTime, ELevelTick TickType)
     for (int32 Round = 0; Round < Rounds; ++Round)
         for (int32 Next = RoundStart[Round]; Next < RoundStart[Round + 1]; ++Next)
         {
-            const FFast &Entry = Fast[Due[Next].Key];
+            FFast &Entry = Fast[Due[Next].Key];
             if (!IsValid(Entry.Actor))
                 continue;
             Run(Entry, Due[Next].Value);
             ++Ran;
-            if (!Entry.bIdle || StateOf(static_cast<AFGConveyorChainActor *>(Entry.Actor)) == Entry.Was)
+            if (Entry.Kind == FFast::Chain && !Entry.bMoved)
+                Entry.bMoved = StateOf(static_cast<AFGConveyorChainActor *>(Entry.Actor)) != Entry.Was;
+            if (!Entry.bIdle || !Entry.bMoved)
                 continue;
             // Woken: its other steps now, each followed by an idle end building's, which has no steps of its own.
             const FFast *Sink = Entry.Sink != INDEX_NONE && Fast[Entry.Sink].bIdle && IsValid(Fast[Entry.Sink].Actor) ? &Fast[Entry.Sink] : nullptr;
@@ -739,8 +745,10 @@ void FastPass(AFGBuildableSubsystem *, float DeltaTime, ELevelTick TickType)
         if (Entry.Kind == FFast::Chain && IsValid(Entry.Actor))
         {
             const FChainState State = StateOf(static_cast<AFGConveyorChainActor *>(Entry.Actor));
-            // A chain seen for the first time is never idle: Was holds nothing to compare with.
-            NowStates.Add(static_cast<AFGConveyorChainActor *>(Entry.Actor), {State, LastStates.Contains(static_cast<AFGConveyorChainActor *>(Entry.Actor)) && State == Entry.Was});
+            // A chain seen for the first time is never idle: Was holds nothing to compare with. Nor is one that moved during the frame: a
+            // short belt after a merger can pass items on and still end every frame empty. Taken for idle, it got all its steps in the
+            // first round, before the merger's, and passed one item a frame.
+            NowStates.Add(static_cast<AFGConveyorChainActor *>(Entry.Actor), {State, LastStates.Contains(static_cast<AFGConveyorChainActor *>(Entry.Actor)) && !Entry.bMoved && State == Entry.Was});
         }
     Swap(LastStates, NowStates);
     if (CurrentSubStep)
