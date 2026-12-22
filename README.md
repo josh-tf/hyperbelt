@@ -2,6 +2,8 @@
 
 ![Hyperbelt](docs/media/banner.png)
 
+[![Get it on ficsit.app](https://img.shields.io/badge/Get%20it%20on-ficsit.app-f28a1e?style=for-the-badge)](https://ficsit.app/mod/Hyperbelt)
+
 An unofficial [Satisfactory](https://www.satisfactorygame.com/) mod. Six tiers of conveyor belt and lift, with the speed of each tier set per save, plus the Flux, whose speed you type into each run: from 1,200 up to 120,000 items a minute (240,000 on the Flux), without losing items. Get it on [ficsit.app](https://ficsit.app/mod/Hyperbelt) or from [GitHub releases](https://github.com/josh-tf/hyperbelt/releases/latest).
 
 ![A Hyperbelt Flux running at 240,000 items a minute](docs/media/flux-240k.jpg)
