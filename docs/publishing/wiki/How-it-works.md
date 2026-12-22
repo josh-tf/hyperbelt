@@ -12,7 +12,7 @@ Hyperbelt keeps every step in the range the game expects. Each frame, on the hos
 
 1. The rest of the factory ticks exactly as it does in vanilla.
 2. Right after, each fast belt chain is stepped several times in small rounds, using the game's own belt code. Each round moves items no further than a vanilla Mk.6 would.
-3. After each round, the buildings on that chain's ends (machines, splitters, mergers, storage) take their next item. A merger takes one item at a time, so it gets the rounds of all its input belts added together.
+3. After each round, the buildings on that chain's ends (machines, splitters, mergers, storage) take their next item. A merger takes one item at a time, so it gets the rounds of all its input belts added together, and another try after each step of a belt joined to it.
 
 How many rounds a chain gets depends on its speed and the frame time. A belt at 2,400 a minute or slower gets no extra rounds and runs exactly as vanilla.
 

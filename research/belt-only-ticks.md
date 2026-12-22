@@ -134,3 +134,20 @@ Scrap a minute into a smelter over a 190,000 belt (dedicated server, 30 fps, two
 | 2 x 190,000 | Flux | 180,000 | 180,004 | 180,012 |
 
 Inputs that add up to just what the machine wants still lose up to 1.5% (2 x 90,000 into 180,000).
+
+### Belts set to exactly the rate needed (0.12.3, 2026-12-22)
+
+That loss, and 3% with the belt after the merger exact too, came from when the merger was stepped, not how often. From the game's code
+(CL 520140 Linux server): a merger with an item does nothing in its tick; a belt pulls while more than 120 cm is free at its start and
+places a late item at most one step in; the front item stops once past the end. So an item that waits over a step is lost time for good. The
+merger was often full when the second input's item came, or empty when the output had room. It now also gets a try (`Factory_Tick(0)`)
+after every step of a chain on it (`FFast::Mergers`). Dedicated server, 30 fps, windows without a server stall:
+
+| Into the merger | Out of it | 0.12.2 | 0.12.3 |
+| --- | --- | --- | --- |
+| 2 x 30,000 (belt or 2 lifts after it) | 60,000 | 96.7-96.9% | 99.6-99.7% |
+| 2 x 90,000 | 190,000, 180,000 wanted | 98.5-98.7% | 100% |
+| 3 x 60,000 | 190,000, 180,000 wanted | 99.6% | 100% |
+
+Cost with 57 fast chains: 2.4-2.7 ms a frame before, 2.6-3.0 after. Uneven inputs that add up exactly (60,000 + 30,000 into 90,000) were only
+simulated: 94% before, 98-99.5% now, as the merger still holds one item.

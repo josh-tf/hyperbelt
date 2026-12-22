@@ -8,6 +8,7 @@
 //    keeps the game's own tick rate.
 #include "Hyperbelt.h"
 
+#include "Buildables/FGBuildableAttachmentMerger.h"
 #include "Buildables/FGBuildableConveyorAttachment.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Buildables/FGBuildableConveyorBase.h"
@@ -39,6 +40,7 @@
 #include "UI/FGGameUI.h"
 #include "Buildables/FGBuildableFactory.h"
 #include "Buildables/FGBuildableConveyorLift.h"
+#include "Buildables/FGBuildableMergerPriority.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstance.h"
 #include "Materials/MaterialInterface.h"
@@ -603,7 +605,15 @@ void FastPass(AFGBuildableSubsystem *, float DeltaTime, ELevelTick TickType)
     const UFGFactoryTickSettings *Settings = GetDefault<UFGFactoryTickSettings>();
     DeltaTime = FMath::Min(DeltaTime, Settings->mMaxFactoryDeltaTime * Settings->mMaxSubsteps);
 
+    static const FObjectPropertyBase *StartProperty = FindFProperty<FObjectPropertyBase>(AFGConveyorChainActor::StaticClass(), TEXT("mConnection0"));
     static const FObjectPropertyBase *EndProperty = FindFProperty<FObjectPropertyBase>(AFGConveyorChainActor::StaticClass(), TEXT("mConnection1"));
+    // What a chain's start or end is joined to.
+    const auto Beyond = [](const FObjectPropertyBase *Property, const AFGConveyorChainActor *Chain) -> AFGBuildable * {
+        const auto *Own = Property ? Cast<UFGFactoryConnectionComponent>(Property->GetObjectPropertyValue_InContainer(Chain)) : nullptr;
+        const UFGFactoryConnectionComponent *Other = Own ? Own->GetConnection() : nullptr;
+        return Other ? Other->GetOuterBuildable() : nullptr;
+    };
+    const auto MergerOrNull = [](AFGBuildable *B) { return B && (B->IsA<AFGBuildableAttachmentMerger>() || B->IsA<AFGBuildableMergerPriority>()) ? B : nullptr; };
     struct FFast
     {
         AActor *Actor; // a chain, or what takes items off one's end: a machine, storage, splitter or merger
@@ -618,6 +628,10 @@ void FastPass(AFGBuildableSubsystem *, float DeltaTime, ELevelTick TickType)
         FChainState Was;
         bool bMoved = false; // it differed from Was after some step this frame, even if it ends the frame looking the same
         int32 Sink = INDEX_NONE;
+        // The mergers at a chain's start and end. A merger holds one item, so on its own steps alone it was often still full when the next
+        // belt's item came, or empty when the belt after it had room: belts set to just the rate needed lost 3 %. Each also gets a try
+        // after every step of a chain on it, which costs next to nothing when it is full.
+        AFGBuildable *Mergers[2] = {};
     };
     static TArray<FFast> Fast;
     static TMap<AFGBuildable *, int32> SinkAt; // end building -> its entry in Fast
@@ -637,9 +651,9 @@ void FastPass(AFGBuildableSubsystem *, float DeltaTime, ELevelTick TickType)
             Fast[At].Was = Seen->Key;
             Fast[At].bIdle = Seen->Value;
         }
-        const auto *End = EndProperty ? Cast<UFGFactoryConnectionComponent>(EndProperty->GetObjectPropertyValue_InContainer(Chain)) : nullptr;
-        const UFGFactoryConnectionComponent *Next = End ? End->GetConnection() : nullptr;
-        AFGBuildable *Sink = Next ? Next->GetOuterBuildable() : nullptr;
+        AFGBuildable *Sink = Beyond(EndProperty, Chain);
+        Fast[At].Mergers[0] = MergerOrNull(Beyond(StartProperty, Chain));
+        Fast[At].Mergers[1] = MergerOrNull(Sink);
         // A belt at the end is another chain, which pulls for itself when it ticks.
         if (!Sink || Sink->IsA<AFGBuildableConveyorBase>())
             continue;
@@ -706,7 +720,12 @@ void FastPass(AFGBuildableSubsystem *, float DeltaTime, ELevelTick TickType)
         switch (Entry.Kind)
         {
         // Moves the items and pulls from whatever feeds the chain, all in the game's own code.
-        case FFast::Chain: static_cast<AFGConveyorChainActor *>(Entry.Actor)->Factory_Tick(Time); break;
+        case FFast::Chain:
+            static_cast<AFGConveyorChainActor *>(Entry.Actor)->Factory_Tick(Time);
+            for (AFGBuildable *Merger : Entry.Mergers)
+                if (IsValid(Merger))
+                    Merger->Factory_Tick(0.f); // no time: its own steps count that
+            break;
         // The chain only offers the item at its very end, so each building takes one per step.
         case FFast::Attachment: static_cast<AFGBuildable *>(Entry.Actor)->Factory_Tick(Time); break; // splitters and mergers move items in their tick
         case FFast::Factory: static_cast<FFactoryInput *>(static_cast<AFGBuildableFactory *>(Entry.Actor))->Collect(); break; // input only, no production time
