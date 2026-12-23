@@ -4,6 +4,7 @@
 # ~/development/satisfactory/.toolchains (see that repo's scripts/build-linux.sh).
 set -euo pipefail
 ulimit -c 0
+unset HYPERBELT_SELFTEST # a release never carries the in-game checks (self-test.sh)
 root=$(cd "$(dirname "$0")/.." && pwd)
 plugin=${1:-Hyperbelt}
 T=${TOOLCHAINS:-$HOME/development/satisfactory/.toolchains}
@@ -35,6 +36,16 @@ bash "$engine/Engine/Build/BatchFiles/RunUAT.sh" "-ScriptsForProject=$project" P
 # Release set, as Teleport Logistics ships it: combined zip (SMM and ficsit), one per platform, source, checksums.
 version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["SemVersion"])' "$root/$plugin/$plugin.uplugin")
 archived="$T/sml-project/Saved/ArchivedPlugins/$plugin"
+# Nor may a self-test build's leftovers get in: its log lines are UTF-16 text in the binaries.
+check=$(mktemp -d)
+trap 'rm -rf "$check"' EXIT
+unzip -q "$archived/$plugin.zip" '*.dll' '*.so' -d "$check/binaries"
+find "$check/binaries" -type f -exec strings {} + > "$check/text"
+find "$check/binaries" -type f -exec strings -e l {} + >> "$check/text"
+if grep -q SELFTEST "$check/text"; then
+    echo "Self-test code in $archived/$plugin.zip: not a release build" >&2
+    exit 1
+fi
 mkdir -p "$root/dist"
 cd "$root/dist"
 cp "$archived/$plugin.zip" "$plugin-$version.zip"
