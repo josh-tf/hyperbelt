@@ -11,24 +11,9 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 #: Hyperbelt.cpp
-msgctxt "Hyperbelt,KeepName"
-msgid "Belts keep the speed they were placed with"
-msgstr "I nastri mantengono la velocità originale"
-
-#: Hyperbelt.cpp
-msgctxt "Hyperbelt,KeepTip"
-msgid "Off: changing a tier's speed changes every belt and lift of that tier.\n\nOn: each belt and lift keeps the speed its tier had when it was built, and a changed speed only applies to ones built afterwards. Belts already built keep the speed they have when this is turned on."
-msgstr "Disattivato: cambiare la velocità di un livello la cambia per tutti i nastri trasportatori, anche verticali, di quel livello.\n\nAttivato: ogni nastro mantiene la velocità che il suo livello aveva al momento della costruzione e una nuova velocità vale solo per quelli costruiti in seguito. I nastri già costruiti mantengono la velocità che hanno quando attivi l'opzione."
-
-#: Hyperbelt.cpp
-msgctxt "Hyperbelt,SpeedName"
-msgid "Mk.{0} belt and lift speed (items per minute)"
-msgstr "Velocità dei nastri Mk.{0}, anche verticali (oggetti al minuto)"
-
-#: Hyperbelt.cpp
-msgctxt "Hyperbelt,SpeedTip"
-msgid "How many items this tier carries per minute in this save, rounded to the nearest 100. Applies straight away, or only to belts built afterwards while belts keep the speed they were placed with.\n\nPerformance: free at vanilla speeds. Faster belts cost the host a little CPU per belt, more the faster they run; the rest of the factory is unaffected. Tested up to 120,000."
-msgstr "Quanti oggetti al minuto trasporta questo livello in questa partita, con arrotondamento al centinaio più vicino. Si applica subito, oppure solo ai nastri costruiti in seguito se i nastri mantengono la velocità originale.\n\nPrestazioni: nessun costo alle velocità del gioco base. I nastri più veloci richiedono all'host un po' di CPU ciascuno, tanto più quanto più sono veloci; il resto della fabbrica non ne risente. Testato fino a 120.000."
+msgctxt "Hyperbelt,Belt"
+msgid "Hyperbelt"
+msgstr "Hyperbelt"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,BeltUse"
@@ -36,29 +21,24 @@ msgid "Used to move resources between buildings."
 msgstr "Serve per trasportare le risorse fra le strutture."
 
 #: Hyperbelt.cpp
-msgctxt "Hyperbelt,LiftUse"
-msgid "Used to move resources between floors."
-msgstr "Serve per spostare le risorse tra diversi piani."
+msgctxt "Hyperbelt,BoxCancel"
+msgid "Cancel"
+msgstr "Annulla"
 
 #: Hyperbelt.cpp
-msgctxt "Hyperbelt,ResearchFlux"
-msgid "Unlocks the {0} and {1}: each run takes the speed you type into it, up to {2} resources per minute."
-msgstr "Sblocca {0} e {1}: ogni linea assume la velocità che inserisci, fino a {2} risorse al minuto."
+msgctxt "Hyperbelt,BoxHint"
+msgid "{0} to {1}, rounded to the nearest 100. Sets every Flux belt and lift joined to this one."
+msgstr "Da {0} a {1}, con arrotondamento al centinaio più vicino. Vale per tutti i nastri Flux, anche verticali, collegati a questo."
 
 #: Hyperbelt.cpp
-msgctxt "Hyperbelt,ResearchInfo"
-msgid "Unlocks the {0} and {1}: up to {2} resources per minute."
-msgstr "Sblocca {0} e {1}: fino a {2} risorse al minuto."
+msgctxt "Hyperbelt,BoxKeys"
+msgid "Enter to set · E or Esc to close"
+msgstr "Enter per impostare · E o Esc per chiudere"
 
 #: Hyperbelt.cpp
-msgctxt "Hyperbelt,InfoFlux"
-msgid "Transports up to {0} resources per minute. {1}\nUse a placed one to type in the speed of its whole run."
-msgstr "Trasporta fino a {0} risorse al minuto. {1}\nUsa un nastro già posizionato per inserire la velocità di tutta la sua linea."
-
-#: Hyperbelt.cpp
-msgctxt "Hyperbelt,Info"
-msgid "Transports up to {0} resources per minute. {1}\nSpeed is set per save under Mod Savegame Settings in the pause menu."
-msgstr "Trasporta fino a {0} risorse al minuto. {1}\nLa velocità si imposta per ogni partita nelle impostazioni della sessione (Mod Savegame Settings) del menu di pausa."
+msgctxt "Hyperbelt,BoxLabel"
+msgid "SPEED (ITEMS PER MINUTE)"
+msgstr "VELOCITÀ (OGGETTI AL MINUTO)"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,BoxNow"
@@ -71,34 +51,59 @@ msgid "{0} / MIN"
 msgstr "{0} / MIN"
 
 #: Hyperbelt.cpp
-msgctxt "Hyperbelt,BoxLabel"
-msgid "SPEED (ITEMS PER MINUTE)"
-msgstr "VELOCITÀ (OGGETTI AL MINUTO)"
-
-#: Hyperbelt.cpp
-msgctxt "Hyperbelt,BoxHint"
-msgid "{0} to {1}, rounded to the nearest 100. Sets every Flux belt and lift joined to this one."
-msgstr "Da {0} a {1}, con arrotondamento al centinaio più vicino. Vale per tutti i nastri Flux, anche verticali, collegati a questo."
-
-#: Hyperbelt.cpp
 msgctxt "Hyperbelt,BoxSet"
 msgid "Set speed"
 msgstr "Imposta"
 
 #: Hyperbelt.cpp
-msgctxt "Hyperbelt,BoxKeys"
-msgid "Enter to set · E or Esc to close"
-msgstr "Enter per impostare · E o Esc per chiudere"
+msgctxt "Hyperbelt,ConfigDescription"
+msgid "Your own game's preferences; they change nothing for other players."
+msgstr "Le tue preferenze personali: non cambiano nulla per gli altri giocatori."
 
 #: Hyperbelt.cpp
-msgctxt "Hyperbelt,BoxCancel"
-msgid "Cancel"
-msgstr "Annulla"
-
-#: Hyperbelt.cpp
-msgctxt "Hyperbelt,Belt"
+msgctxt "Hyperbelt,ConfigName"
 msgid "Hyperbelt"
 msgstr "Hyperbelt"
+
+#: Hyperbelt.cpp
+msgctxt "Hyperbelt,FluxName"
+msgid "{0} Flux"
+msgstr "{0} Flux"
+
+#: Hyperbelt.cpp
+msgctxt "Hyperbelt,HyperTab"
+msgid "Hyper"
+msgstr "Hyper"
+
+#: Hyperbelt.cpp
+msgctxt "Hyperbelt,HyperTabName"
+msgid "Show in the Hyper build menu tab"
+msgstr "Mostra nella scheda Hyper del menu di costruzione"
+
+#: Hyperbelt.cpp
+msgctxt "Hyperbelt,HyperTabTip"
+msgid "Off: Hyperbelts and Hyperlifts sit in the Logistics tab, each just after the vanilla belts or lifts.\n\nOn: they move to their own Hyper tab, which Hyperpipes and Hyperspawner share when installed."
+msgstr "Disattivato: Hyperbelt e Hyperlift si trovano nella scheda Logistica, subito dopo i nastri trasportatori o i nastri verticali del gioco base.\n\nAttivato: passano nella propria scheda Hyper, condivisa con Hyperpipes e Hyperspawner se installati."
+
+#: Hyperbelt.cpp
+msgctxt "Hyperbelt,Info"
+msgid "Transports up to {0} resources per minute. {1}\nSpeed is set per save under Mod Savegame Settings in the pause menu."
+msgstr "Trasporta fino a {0} risorse al minuto. {1}\nLa velocità si imposta per ogni partita nelle impostazioni della sessione (Mod Savegame Settings) del menu di pausa."
+
+#: Hyperbelt.cpp
+msgctxt "Hyperbelt,InfoFlux"
+msgid "Transports up to {0} resources per minute. {1}\nUse a placed one to type in the speed of its whole run."
+msgstr "Trasporta fino a {0} risorse al minuto. {1}\nUsa un nastro già posizionato per inserire la velocità di tutta la sua linea."
+
+#: Hyperbelt.cpp
+msgctxt "Hyperbelt,KeepName"
+msgid "Belts keep the speed they were placed with"
+msgstr "I nastri mantengono la velocità originale"
+
+#: Hyperbelt.cpp
+msgctxt "Hyperbelt,KeepTip"
+msgid "Off: changing a tier's speed changes every belt and lift of that tier.\n\nOn: each belt and lift keeps the speed its tier had when it was built, and a changed speed only applies to ones built afterwards. Belts already built keep the speed they have when this is turned on."
+msgstr "Disattivato: cambiare la velocità di un livello la cambia per tutti i nastri trasportatori, anche verticali, di quel livello.\n\nAttivato: ogni nastro mantiene la velocità che il suo livello aveva al momento della costruzione e una nuova velocità vale solo per quelli costruiti in seguito. I nastri già costruiti mantengono la velocità che hanno quando attivi l'opzione."
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,Lift"
@@ -106,14 +111,14 @@ msgid "Hyperlift"
 msgstr "Hyperlift"
 
 #: Hyperbelt.cpp
-msgctxt "Hyperbelt,TierName"
-msgid "{0} Mk.{1}"
-msgstr "{0} Mk.{1}"
+msgctxt "Hyperbelt,LiftUse"
+msgid "Used to move resources between floors."
+msgstr "Serve per spostare le risorse tra diversi piani."
 
 #: Hyperbelt.cpp
-msgctxt "Hyperbelt,FluxName"
-msgid "{0} Flux"
-msgstr "{0} Flux"
+msgctxt "Hyperbelt,LookAt"
+msgid "{0}: {1} per minute"
+msgstr "{0}: {1} al minuto"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,LookAtFlux"
@@ -126,14 +131,24 @@ msgid "{0}\n{1} per minute"
 msgstr "{0}\n{1} al minuto"
 
 #: Hyperbelt.cpp
-msgctxt "Hyperbelt,LookAt"
-msgid "{0}: {1} per minute"
-msgstr "{0}: {1} al minuto"
+msgctxt "Hyperbelt,ResearchFlux"
+msgid "Unlocks the {0} and {1}: each run takes the speed you type into it, up to {2} resources per minute."
+msgstr "Sblocca {0} e {1}: ogni linea assume la velocità che inserisci, fino a {2} risorse al minuto."
+
+#: Hyperbelt.cpp
+msgctxt "Hyperbelt,ResearchInfo"
+msgid "Unlocks the {0} and {1}: up to {2} resources per minute."
+msgstr "Sblocca {0} e {1}: fino a {2} risorse al minuto."
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,ResearchTree"
 msgid "Hyperbelt"
 msgstr "Hyperbelt"
+
+#: Hyperbelt.cpp
+msgctxt "Hyperbelt,ResearchTreeAfter"
+msgid "Conveyor belts and lifts far faster than Mk.6. Speeds are set per save under Mod Savegame Settings in the pause menu."
+msgstr "Nastri trasportatori, anche verticali, molto più veloci dei Mk.6. Le velocità si impostano per ogni partita nelle impostazioni della sessione (Mod Savegame Settings) del menu di pausa."
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,ResearchTreeBefore"
@@ -150,38 +165,23 @@ msgctxt "Hyperbelt,SectionLifts"
 msgid "Hyperlifts"
 msgstr "Hyperlift"
 
-#: Hyperbelt.cpp
-msgctxt "Hyperbelt,ResearchTreeAfter"
-msgid "Conveyor belts and lifts far faster than Mk.6. Speeds are set per save under Mod Savegame Settings in the pause menu."
-msgstr "Nastri trasportatori, anche verticali, molto più veloci dei Mk.6. Le velocità si impostano per ogni partita nelle impostazioni della sessione (Mod Savegame Settings) del menu di pausa."
-
-#: Hyperbelt.cpp
-msgctxt "Hyperbelt,HyperTab"
-msgid "Hyper"
-msgstr "Hyper"
-
-#: Hyperbelt.cpp
-msgctxt "Hyperbelt,ConfigName"
-msgid "Hyperbelt"
-msgstr "Hyperbelt"
-
-#: Hyperbelt.cpp
-msgctxt "Hyperbelt,ConfigDescription"
-msgid "Your own game's preferences; they change nothing for other players."
-msgstr "Le tue preferenze personali: non cambiano nulla per gli altri giocatori."
-
-#: Hyperbelt.cpp
-msgctxt "Hyperbelt,HyperTabName"
-msgid "Show in the Hyper build menu tab"
-msgstr "Mostra nella scheda Hyper del menu di costruzione"
-
-#: Hyperbelt.cpp
-msgctxt "Hyperbelt,HyperTabTip"
-msgid "Off: Hyperbelts and Hyperlifts sit in the Logistics tab, each just after the vanilla belts or lifts.\n\nOn: they move to their own Hyper tab, which Hyperpipes and Hyperspawner share when installed."
-msgstr "Disattivato: Hyperbelt e Hyperlift si trovano nella scheda Logistica, subito dopo i nastri trasportatori o i nastri verticali del gioco base.\n\nAttivato: passano nella propria scheda Hyper, condivisa con Hyperpipes e Hyperspawner se installati."
-
 #: Hyperbelt.h
 msgctxt "Hyperbelt,SettingsCategory"
 msgid "Hyperbelt"
 msgstr "Hyperbelt"
+
+#: Hyperbelt.cpp
+msgctxt "Hyperbelt,SpeedName"
+msgid "Mk.{0} belt and lift speed (items per minute)"
+msgstr "Velocità dei nastri Mk.{0}, anche verticali (oggetti al minuto)"
+
+#: Hyperbelt.cpp
+msgctxt "Hyperbelt,SpeedTip"
+msgid "How many items this tier carries per minute in this save, rounded to the nearest 100. Applies straight away, or only to belts built afterwards while belts keep the speed they were placed with.\n\nPerformance: free at vanilla speeds. Faster belts cost the host a little CPU per belt, more the faster they run; the rest of the factory is unaffected. Tested up to 120,000."
+msgstr "Quanti oggetti al minuto trasporta questo livello in questa partita, con arrotondamento al centinaio più vicino. Si applica subito, oppure solo ai nastri costruiti in seguito se i nastri mantengono la velocità originale.\n\nPrestazioni: nessun costo alle velocità del gioco base. I nastri più veloci richiedono all'host un po' di CPU ciascuno, tanto più quanto più sono veloci; il resto della fabbrica non ne risente. Testato fino a 120.000."
+
+#: Hyperbelt.cpp
+msgctxt "Hyperbelt,TierName"
+msgid "{0} Mk.{1}"
+msgstr "{0} Mk.{1}"
 
