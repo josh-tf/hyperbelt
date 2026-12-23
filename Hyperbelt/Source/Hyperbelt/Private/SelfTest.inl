@@ -1,7 +1,12 @@
 // In-game checks, compiled only into scripts/self-test.sh builds (HYPERBELT_SELFTEST=1). On a fresh dedicated server, about 5 s after
-// the world starts: builds Flux belts for two made-up players, puts them in a blueprint and places it, and logs "SELFTEST pass/FAIL"
+// the world starts: checks typed text, what clients are sent and what a sink and a container at a Flux belt's end take, then builds Flux belts for two made-up players, puts them in a blueprint and places it, and logs "SELFTEST pass/FAIL"
 // lines, ending with "SELFTEST done". On a save made after that and loaded again, checks what each player typed came back, ending with
 // "SELFTEST loaded". Never ship it.
+#include "Buildables/FGBuildableStorage.h"
+#include "FGGameState.h"
+#include "FGInventoryComponent.h"
+#include "FGResourceSinkSubsystem.h"
+
 struct FHyperbeltSelfTest
 {
     static void Check(bool bPass, const FString &What) { UE_LOG(LogHyperbelt, Display, TEXT("SELFTEST %s: %s"), bPass ? TEXT("pass") : TEXT("FAIL"), *What); }
@@ -44,7 +49,7 @@ struct FHyperbeltSelfTest
     }
     static void Run(AHyperbeltSubsystem *Store)
     {
-        const FPlayerInfoHandle A = Player(101), B = Player(102), C = Player(103);
+        const FPlayerInfoHandle A = Player(101), B = Player(102);
         if (Store->PlayerSpeeds.Num())
         {
             Check(FMath::IsNearlyEqual(ToPerMinute(Store->NewRunSpeed(A)), 6000.f, 1.f), TEXT("loaded: player A's last speed"));
@@ -60,6 +65,124 @@ struct FHyperbeltSelfTest
             UE_LOG(LogHyperbelt, Display, TEXT("SELFTEST loaded"));
             return;
         }
+        Rates();
+        Published(Store, [=] { Ends(Store, [=] { Speeds(Store); }); });
+    }
+    /** What the speed window makes of typed text (-1: not a speed). */
+    static void Rates()
+    {
+        const TPair<const TCHAR *, double> Cases[] = {
+            {TEXT("2400"), 2400}, {TEXT("7.5"), 8}, {TEXT("7,4"), 7}, {TEXT("1,200"), 1200}, {TEXT("1.200"), 1200}, {TEXT("1 200"), 1200},
+            {TEXT("1\u00A0200"), 1200}, {TEXT("1\u202F200"), 1200}, {TEXT("1\u2019200"), 1200}, {TEXT("1'200"), 1200}, {TEXT("240.000"), 240000},
+            {TEXT("1,200.5"), 1201}, {TEXT("1.234.567"), 1234567}, {TEXT("1.2345"), 1}, {TEXT("-5"), -1}, {TEXT("1.2.3"), -1}, {TEXT("12e3"), -1},
+            {TEXT("."), -1}, {TEXT(""), -1}};
+        for (const auto &[Typed, Want] : Cases)
+        {
+            const double Is = ParseRate(Typed).Get(-1);
+            Check(Is == Want, FString::Printf(TEXT("typed \"%s\" is %.0f (want %.0f)"), Typed, Is, Want));
+        }
+    }
+    /** Clients are sent the belts that don't run at their class's speed, and no Flux at the default. */
+    static void Published(AHyperbeltSubsystem *Store, TFunction<void()> Then)
+    {
+        TArray<AFGBuildableConveyorBelt *> Belts;
+        for (int32 Number = 0; Number < 4; ++Number)
+            Belts.Add(Belt(Store->GetWorld(), FVector(0, -1000 * Number, 60000), Player(103)));
+        Store->SetRunSpeed(Belts[3], 77700.f);
+        Later(Store, [=] {
+            Runs(Belts[0], 2400, TEXT("default Flux"));
+            Check(Store->Records.Num() == 4 && Store->Shown.Num() == 1 && Store->Shown[0].Belt == Belts[3],
+                  FString::Printf(TEXT("3 default Fluxes and one typed: %d records, %d sent to clients (want 4, 1)"), Store->Records.Num(), Store->Shown.Num()));
+            for (AFGBuildableConveyorBelt *Each : Belts)
+                Each->Destroy();
+            Then();
+        });
+    }
+    /** A vanilla building at the end of a 24,000 Flux belt out of a container of iron plates. */
+    struct FFed
+    {
+        AFGBuildableStorage *From = nullptr;
+        AFGBuildableFactory *To = nullptr;
+        AFGBuildableConveyorBelt *Line = nullptr;
+        int32 Put = 0;
+        int32 Taken() const { return Put - Count(From); }
+        static UClass *Plate() { return LoadClass<UFGItemDescriptor>(nullptr, TEXT("/Game/FactoryGame/Resource/Parts/IronPlate/Desc_IronPlate.Desc_IronPlate_C")); }
+        static int32 Count(AFGBuildableStorage *Box) { return Box->GetStorageInventory()->GetNumItems(Plate()); }
+        static AFGBuildableFactory *Build(UWorld *World, const TCHAR *Asset, const FVector &At)
+        {
+            UClass *Class = LoadClass<AFGBuildableFactory>(nullptr, *FString::Printf(TEXT("/Game/FactoryGame/Buildable/Factory/%s/Build_%s.Build_%s_C"), Asset, Asset, Asset));
+            auto *Out = Cast<AFGBuildableFactory>(AFGBuildableSubsystem::Get(World)->BeginSpawnBuildable(Class, FTransform(At)));
+            Out->FinishSpawning(FTransform(At));
+            return Out;
+        }
+        static UFGFactoryConnectionComponent *Port(AFGBuildableFactory *Of, EFactoryConnectionDirection Way)
+        {
+            TArray<UFGFactoryConnectionComponent *> Ports;
+            Of->GetComponents(Ports);
+            UFGFactoryConnectionComponent **Found = Ports.FindByPredicate([Way](const UFGFactoryConnectionComponent *Each) { return Each->GetDirection() == Way; });
+            return Found ? *Found : nullptr;
+        }
+        FFed(AHyperbeltSubsystem *Store, const TCHAR *Asset, const FVector &At)
+        {
+            From = Cast<AFGBuildableStorage>(Build(Store->GetWorld(), TEXT("StorageContainerMk1"), At));
+            From->GetStorageInventory()->AddStack(FInventoryStack(4800, Plate()), true);
+            Put = Count(From);
+            To = Build(Store->GetWorld(), Asset, At + FVector(3000, 0, 0));
+            Line = Belt(Store->GetWorld(), At + FVector(1000, 0, 0), Player(103));
+            Line->GetConnection0()->SetConnection(Port(From, EFactoryConnectionDirection::FCD_OUTPUT));
+            Line->GetConnection1()->SetConnection(Port(To, EFactoryConnectionDirection::FCD_INPUT));
+            Store->SetRunSpeed(Line, 24000.f);
+        }
+        void Remove() const
+        {
+            Line->Destroy();
+            From->Destroy();
+            To->Destroy();
+        }
+    };
+    /** What a building at a fast belt's end takes: nothing without power or on standby, as in the vanilla tick; one that needs no power always does. */
+    static void Ends(AHyperbeltSubsystem *Store, TFunction<void()> Then)
+    {
+        auto *State = Store->GetWorld()->GetGameState<AFGGameState>();
+        State->SetCheatNoPower(false);
+        const auto Points = [Store] { return AFGResourceSinkSubsystem::Get(Store->GetWorld())->GetNumTotalPoints(EResourceSinkTrack::RST_Default); };
+        const int64 Before = Points();
+        const FFed Sink(Store, TEXT("ResourceSink"), FVector(0, 10000, 60000)), Box(Store, TEXT("StorageContainerMk1"), FVector(0, 15000, 60000));
+        // The belt itself holds 7. The game's own tick takes at most 60 a second, so 200 needs the fast pass.
+        const auto Nothing = [=](const TCHAR *What) {
+            const int64 Scored = Points() - Before;
+            Check(Sink.Put == 4800 && Sink.Taken() > 0 && Sink.Taken() < 20 && Scored == 0,
+                  FString::Printf(TEXT("sink %s: %d of %d plates left the container, %lld points (want only what fits the belt, 0)"), What, Sink.Taken(), Sink.Put, Scored));
+        };
+        Later(Store, [=] {
+            Check(!Sink.To->HasPower() && !Sink.To->IsProductionPaused(), TEXT("the sink has no power and is not on standby"));
+            Nothing(TEXT("without power"));
+            const int32 Filled = FFed::Count(Cast<AFGBuildableStorage>(Box.To));
+            Check(!Box.To->HasPower() && Filled > 200, FString::Printf(TEXT("container at a Flux belt's end took %d in a second (want over 200)"), Filled));
+            Sink.To->SetIsProductionPaused(true);
+            State->SetCheatNoPower(true);
+            Later(Store, [=] {
+                Check(Sink.To->HasPower() && Sink.To->IsProductionPaused(), TEXT("the sink has power and is on standby"));
+                Nothing(TEXT("on standby"));
+                Sink.To->SetIsProductionPaused(false);
+                Later(Store, [=] {
+                    Sink.To->SetIsProductionPaused(true); // the game books points in batches, so stop it and let them all arrive
+                    Later(Store, [=] {
+                        const int64 Scored = Points() - Before;
+                        Check(Sink.Taken() > 200 && Scored % 6 == 0 && Scored / 6 <= Sink.Taken() && Scored / 6 > Sink.Taken() - 20,
+                              FString::Printf(TEXT("sink switched on for a second: %d plates left the container, %lld points (want over 200, and 6 for each not on the belt)"), Sink.Taken(), Scored));
+                        State->SetCheatNoPower(false);
+                        Sink.Remove();
+                        Box.Remove();
+                        Then();
+                    });
+                });
+            });
+        });
+    }
+    static void Speeds(AHyperbeltSubsystem *Store)
+    {
+        const FPlayerInfoHandle A = Player(101), B = Player(102), C = Player(103);
         UWorld *World = Store->GetWorld();
         const FVector At(0, 0, 60000);
         const auto Row = [At](int32 Number) { return At + FVector(0, 1000 * Number, 0); };

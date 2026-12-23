@@ -162,6 +162,36 @@ float ToSpeed(float PerMinute, float Max = MaxSpeed)
     return FMath::Clamp(FMath::RoundToFloat(PerMinute / 100.f) * 100.f, MinSpeed, Max) * AFGBuildableConveyorBase::ITEM_SPACING / 60.f;
 }
 float ToPerMinute(float Speed) { return Speed / AFGBuildableConveyorBase::ITEM_SPACING * 60.f; }
+// A typed speed, unset if the text isn't one. A dot or comma with exactly three digits after it is a thousands separator, as those
+// differ by language; one other is the decimal point.
+TOptional<double> ParseRate(const FString &Text)
+{
+    FString Kept, Number;
+    for (const TCHAR Char : Text)
+        if (!FChar::IsWhitespace(Char) && !FString(TEXT("\u00A0\u2007\u2009\u202F'\u2019")).Contains(FString::Chr(Char)))
+            Kept.AppendChar(Char);
+    const auto Digit = [&Kept](int32 At) { return At < Kept.Len() && Kept[At] >= '0' && Kept[At] <= '9'; };
+    const auto Separator = [&Kept](int32 At) { return At < Kept.Len() && (Kept[At] == '.' || Kept[At] == ','); };
+    bool bDigits = false, bPoint = false;
+    for (int32 At = 0; At < Kept.Len(); ++At)
+    {
+        if (Digit(At))
+        {
+            Number.AppendChar(Kept[At]);
+            bDigits = true;
+        }
+        else if (!Separator(At))
+            return {};
+        else if (!(Digit(At + 1) && Digit(At + 2) && Digit(At + 3) && (At + 4 == Kept.Len() || Separator(At + 4))))
+        {
+            if (bPoint)
+                return {};
+            Number.AppendChar('.');
+            bPoint = true;
+        }
+    }
+    return bDigits ? TOptional<double>(FMath::RoundToDouble(FCString::Atod(*Number))) : TOptional<double>();
+}
 float ClassSpeed(const AFGBuildableConveyorBase *Belt) { return Belt->GetClass()->GetDefaultObject<AFGBuildableConveyorBase>()->GetSpeed(); }
 // The Flux belt or lift joined to a belt's end, if any.
 AFGBuildableConveyorBase *JoinedFlux(const UFGFactoryConnectionComponent *End)
@@ -497,6 +527,10 @@ struct FFactoryInput : AFGBuildableFactory
 {
     void Collect()
     {
+        // The gate the game's own Factory_Tick has before the same call: standby, or no power for a building that runs on it. Factory_HasPower
+        // alone is false for storage and anything else that needs none.
+        if (IsProductionPaused() || (RunsOnPower() && !Factory_HasPower()))
+            return;
         // Blueprint overrides need the event; native classes get the direct virtual call. Game thread only.
         static TMap<const UClass *, bool> UsesBlueprint;
         const UClass *Class = GetClass();
@@ -1378,13 +1412,14 @@ void AHyperbeltSubsystem::Sync()
 }
 
 // Clients draw every belt at its class speed, so they are sent only the records that differ from it, up to MaxShown.
+// By more than 1 cm/s: the Flux class sits 0.1 above the default speed, and every default Flux would take a place.
 // Returns how many differ.
 int32 AHyperbeltSubsystem::Publish()
 {
     TArray<FHyperbeltRecord> Now;
     int32 Differ = 0;
     for (const FHyperbeltRecord &Record : Records)
-        if (IsValid(Record.Belt) && Record.Speed != ClassSpeed(Record.Belt) && Differ++ < MaxShown)
+        if (IsValid(Record.Belt) && !FMath::IsNearlyEqual(Record.Speed, ClassSpeed(Record.Belt), 1.f) && Differ++ < MaxShown)
             Now.Add(Record);
     if (Now != Shown)
         Shown = MoveTemp(Now);
@@ -1712,6 +1747,10 @@ TSharedRef<SWidget> UHyperbeltSpeedWidget::RebuildWidget()
                                                                                  .Style(&InputStyle())
                                                                                  .Text(FText::FromString(FString::FromInt(PerMinute())))
                                                                                  .SelectAllTextWhenFocused(true)
+                                                                                 // The Use key, still held from opening the window, repeats into the field.
+                                                                                 .OnKeyCharHandler_Lambda([](const FGeometry &, const FCharacterEvent &Key) {
+                                                                                     return FChar::IsAlpha(Key.GetCharacter()) ? FReply::Handled() : FReply::Unhandled();
+                                                                                 })
                                                                                  .OnTextCommitted_Lambda([this](const FText &, ETextCommit::Type Type) {
                                                                                      if (Type == ETextCommit::OnEnter)
                                                                                          Apply();
@@ -1751,16 +1790,12 @@ void UHyperbeltSpeedWidget::NativeConstruct()
 
 FReply UHyperbeltSpeedWidget::Apply()
 {
-    // Digits only: speeds are whole numbers, and thousands separators differ by language.
-    FString Digits;
-    for (const TCHAR Char : Field ? Field->GetText().ToString() : FString())
-        if (FChar::IsDigit(Char))
-            Digits.AppendChar(Char);
+    const TOptional<double> PerMinute = Field ? ParseRate(Field->GetText().ToString()) : TOptional<double>();
     auto *Player = Cast<AFGPlayerController>(GetOwningPlayer());
     auto *Belt = Cast<AFGBuildableConveyorBase>(mInteractObject);
-    auto *Remote = Player && Belt && !Digits.IsEmpty() ? Player->GetRemoteCallObjectOfClass<UHyperbeltRemoteCallObject>() : nullptr;
+    auto *Remote = Player && Belt && PerMinute ? Player->GetRemoteCallObjectOfClass<UHyperbeltRemoteCallObject>() : nullptr;
     if (Remote)
-        Remote->Server_SetSpeed(Belt, FCString::Atof(*Digits));
+        Remote->Server_SetSpeed(Belt, float(*PerMinute));
     return Close();
 }
 
@@ -1783,7 +1818,7 @@ FReply UHyperbeltSpeedWidget::Close()
 
 FReply UHyperbeltSpeedWidget::NativeOnPreviewKeyDown(const FGeometry &Geometry, const FKeyEvent &Key)
 {
-    // Preview runs before the text field can swallow Escape, or type the Use key (the field only keeps digits).
+    // Preview runs before the text field can swallow Escape, or type the Use key (the field drops letters).
     // Not on repeat, so holding the Use press that opened the window doesn't shut it again.
     const FKey Pressed = Key.GetKey();
     if (Pressed == EKeys::Escape)
