@@ -1,13 +1,13 @@
-Flux speeds stay with the player who typed them, and with the blueprint they were saved in.
+An AWESOME Sink that is switched off no longer takes items from a fast belt.
 
 ## Fixed
 
-- **One player's Flux speed changed another's:** a new Flux run started at the last speed anyone on the server typed. Each player now has their own.
-- **Flux belts from a blueprint dropped to 2,400 a minute:** blueprints now keep the speed of every Flux belt and lift in them. One saved before this version has no speeds in it: load it in the designer, check the speeds and save it again.
-- **A Flux built onto a run** now always takes that run's speed.
+- **Sinks on standby or without power kept sinking:** an AWESOME Sink at the end of a fast belt still took items and scored points. It now stops, as it does on a vanilla belt. The same goes for any machine on standby or without power at a fast belt's end.
+- **Fast belts drawn at the wrong speed in multiplayer:** the host sends players the speeds of up to 2,000 belts, and since 0.12.4 every Flux counted, even at its starting 2,400 a minute. In a big base, other players could see fast Flux belts moving at 2,400. A Flux at 2,400 no longer counts.
+- **Decimals in the speed window:** 2500.5 was read as 25,005 and set 25,000. It now sets 2,500. Thousands separators still work, as a comma, a dot or a space, and text that isn't a number is ignored.
 
 ## Install
 
-Use [Satisfactory Mod Manager](https://smm.ficsit.app/) and search for Hyperbelt. For a manual install, download the zip for your platform (`Hyperbelt-0.12.4-Windows.zip`, `-WindowsServer.zip` or `-LinuxServer.zip`) and extract it into `FactoryGame/Mods/Hyperbelt`. `Hyperbelt-0.12.4.zip` holds all three and is the one mod managers use.
+Use [Satisfactory Mod Manager](https://smm.ficsit.app/) and search for Hyperbelt. For a manual install, download the zip for your platform (`Hyperbelt-0.12.5-Windows.zip`, `-WindowsServer.zip` or `-LinuxServer.zip`) and extract it into `FactoryGame/Mods/Hyperbelt`. `Hyperbelt-0.12.5.zip` holds all three and is the one mod managers use.
 
 Built for Satisfactory 1.2.6 with SML 3.12.1. Use the same mod version on the server and every client. Joining a dedicated server works through Server Manager, not the session browser.
