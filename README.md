@@ -31,7 +31,7 @@ Built for Satisfactory 1.2.6 (CL520140) with SML 3.12.1. Windows client, plus Wi
 
 Each tier's slider runs from 1,200 to 120,000 items a minute, and the save keeps its settings. Changing a slider changes every belt of that tier, unless **Belts keep the speed they were placed with** is on (same menu): then each belt keeps the speed its tier had when it was built, and a new speed only applies to belts built afterwards. Belts already built keep the speed they have when you turn it on. Sliders and the toggle apply straight away.
 
-**Hyperbelt Flux and Hyperlift Flux** have no slider. Use a placed one (the interact key) and type a speed, up to 240,000 a minute: every Flux belt and lift joined to it takes that speed. E or Esc closes the window. A Flux built onto a run takes that run's speed; one built on its own starts at the last speed typed in. Items can't be picked off a Flux by hand.
+**Hyperbelt Flux and Hyperlift Flux** have no slider. Use a placed one (the interact key) and type a speed, up to 240,000 a minute: every Flux belt and lift joined to it takes that speed. E or Esc closes the window. A Flux built onto a run takes that run's speed; one built on its own starts at the last speed you typed in (each player has their own). Blueprints keep the speed of the Flux belts and lifts in them. Items can't be picked off a Flux by hand.
 
 A belt chain at or below the vanilla Mk.6's 1,200 a minute runs exactly as the game runs it, and so does a faster one on a frame where it moves less than a metre (a Mk.1 above about 48 fps). A faster chain costs the host a little CPU, in proportion to its own speed, while items are moving on it; an empty or backed-up chain costs almost nothing. The rest of the factory is untouched.
 

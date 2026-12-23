@@ -8,6 +8,7 @@
 #include "Configuration/ModConfiguration.h"
 #include "FGSchematic.h"
 #include "Module/GameInstanceModule.h"
+#include "Online/PlayerInfoCache.h"
 #include "Module/GameWorldModule.h"
 #include "Resources/FGBuildingDescriptor.h"
 #include "Settings/FGUserSettingCategory.h"
@@ -142,6 +143,17 @@ struct FHyperbeltRecord
     bool operator==(const FHyperbeltRecord &Other) const { return Belt == Other.Belt && Speed == Other.Speed; }
 };
 
+/** The last Flux speed a player typed in: their new runs start at it. */
+USTRUCT()
+struct FHyperbeltPlayerSpeed
+{
+    GENERATED_BODY()
+    UPROPERTY(SaveGame)
+    FPlayerInfoHandle Player;
+    UPROPERTY(SaveGame)
+    float Speed = 0.f;
+};
+
 /** Per-belt speeds, stored in the save and sent to clients (the game neither saves nor replicates a belt's speed). */
 UCLASS()
 class HYPERBELT_API AHyperbeltSubsystem : public AModSubsystem, public IFGSaveInterface
@@ -158,6 +170,10 @@ class HYPERBELT_API AHyperbeltSubsystem : public AModSubsystem, public IFGSaveIn
     void Sync();
     /** Server: sets a whole run of connected Flux belts and lifts to PerMinute. */
     void SetRunSpeed(AFGBuildableConveyorBase *Belt, float PerMinute);
+    /** Server: Player's new runs start at PerMinute from now on. */
+    void Remember(const FPlayerInfoHandle &Player, float PerMinute);
+    /** Server: gives a belt or lift just built, or placed by a blueprint, its speed on the next tick: the game connects it and notes who built it first. */
+    void Queue(class AFGBuildable *Built);
     /** Server: the pieces a belt was split into (or merged into) keep its speed. */
     void Inherit(const AFGBuildableConveyorBase *From, AFGBuildableConveyorBase *To);
 
@@ -172,6 +188,13 @@ class HYPERBELT_API AHyperbeltSubsystem : public AModSubsystem, public IFGSaveIn
     void OnSetting(FString Id, FVariant Value);
     FTimerHandle SyncTimer;
     void Place(AFGBuildableConveyorBase *Belt);
+    void PlaceQueued();
+    TArray<TWeakObjectPtr<AFGBuildableConveyorBase>> Queued;
+    float NewRunSpeed(const FPlayerInfoHandle &Player) const;
+#if HYPERBELT_SELFTEST
+    friend struct FHyperbeltSelfTest;
+    FTimerHandle TestTimer;
+#endif
     float *Find(const AFGBuildableConveyorBase *Belt);
     void Record(AFGBuildableConveyorBase *Belt, float Speed);
 
@@ -189,7 +212,10 @@ class HYPERBELT_API AHyperbeltSubsystem : public AModSubsystem, public IFGSaveIn
     /** Each tier's speed in items a minute, for clients (the host reads the save's settings). */
     UPROPERTY(ReplicatedUsing = OnRep_Speeds)
     TArray<float> TierSpeeds;
-    /** Speed a new Flux run starts at: the last one anyone typed in (cm/s). A piece built onto a run takes the run's. */
+    /** Speed a new Flux run starts at (cm/s): the last its builder typed in. A piece built onto a run takes the run's. */
+    UPROPERTY(SaveGame)
+    TArray<FHyperbeltPlayerSpeed> PlayerSpeeds;
+    /** The same for a player who has typed none, or whom the game can't identify. Saves up to 0.12.3 hold the last anyone typed. */
     UPROPERTY(SaveGame)
     float FluxSpeed = 0.f;
     TMap<const AFGBuildableConveyorBase *, int32> Index; // Records by belt

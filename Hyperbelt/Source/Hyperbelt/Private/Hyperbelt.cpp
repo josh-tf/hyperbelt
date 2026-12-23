@@ -53,6 +53,7 @@
 #include "UObject/ConstructorHelpers.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "FGBlueprintSubsystem.h"
 #include "FGBuildableSubsystem.h"
 #include "FGConveyorItem.h"
 #include "FGInputLibrary.h"
@@ -414,6 +415,14 @@ void UpdateChains(UWorld *)
             RebuildLater.Add(Chain);
     }
     TouchedChains.Reset();
+}
+
+// The speed an unrecorded belt already has of its own, 0 for none: a blueprint keeps it (ApplySpeeds marks mSpeed as saved).
+// Blueprint files are shared between players, so it is held to what the speed box allows.
+float OwnSpeed(const AFGBuildableConveyorBase *Belt)
+{
+    const float Speed = Belt->GetSpeed();
+    return FMath::IsFinite(Speed) && Speed != ClassSpeed(Belt) ? ToSpeed(ToPerMinute(Speed), FluxMaxSpeed) : 0.f;
 }
 
 AHyperbeltSubsystem *SpeedStore(const UObject *Context)
@@ -1137,6 +1146,19 @@ void UHyperbeltGameInstanceModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
             if (AHyperbeltSubsystem *Store = SpeedStore(Piece))
                 Store->Inherit(From, Piece);
     });
+    // So is one the game redraws when a splitter or merger is put on its end or taken off.
+    SUBSCRIBE_METHOD_AFTER(AFGBuildableConveyorBelt::Respline, [](AFGBuildableConveyorBelt *const &Redrawn, AFGBuildableConveyorBelt *From, const TArray<FSplinePointData> &) {
+        if (AHyperbeltSubsystem *Store = Redrawn != From ? SpeedStore(Redrawn) : nullptr)
+            Store->Inherit(From, Redrawn);
+    });
+    // The game's "constructed" event doesn't fire for what a blueprint places, or loads into the designer.
+    SUBSCRIBE_METHOD_AFTER(AFGBlueprintSubsystem::LoadStoredBlueprint,
+                           [](AFGBlueprintSubsystem *Self, UFGBlueprintDescriptor *, const FTransform &, TArray<AFGBuildable *> &Spawned, bool bPreviewWorld,
+                              AFGBuildableBlueprintDesigner *, APawn *, AFGBlueprintProxy *, const TFunction<void(AFGBuildable *, int32)> &, const TFunction<void()> &) {
+                               if (AHyperbeltSubsystem *Store = bPreviewWorld ? nullptr : SpeedStore(Self))
+                                   for (AFGBuildable *Buildable : Spawned)
+                                       Store->Queue(Buildable);
+                           });
     SUBSCRIBE_METHOD_AFTER(AFGBuildableConveyorLift::Merge, [](AFGBuildableConveyorLift *const &Merged, TArray<AFGBuildableConveyorLift *> From) {
         if (AHyperbeltSubsystem *Store = From.Num() ? SpeedStore(Merged) : nullptr)
             Store->Inherit(From[0], Merged);
@@ -1150,7 +1172,10 @@ namespace
 // are the caller's business.
 void ApplySpeeds(const float (&Wanted)[Tiers])
 {
-    const FFloatProperty *SpeedProperty = FindFProperty<FFloatProperty>(AFGBuildableConveyorBase::StaticClass(), TEXT("mSpeed"));
+    FFloatProperty *SpeedProperty = FindFProperty<FFloatProperty>(AFGBuildableConveyorBase::StaticClass(), TEXT("mSpeed"));
+    // The game saves no speed for a belt. Saves have our records, but a blueprint holds only what the belts themselves save.
+    if (SpeedProperty)
+        SpeedProperty->SetPropertyFlags(CPF_SaveGame);
     const auto Items = [](std::initializer_list<TPair<const TCHAR *, int32>> List) {
         TArray<FItemAmount> Result;
         for (const auto &Entry : List)
@@ -1201,8 +1226,9 @@ void ApplySpeeds(const float (&Wanted)[Tiers])
     for (int32 Kind = 0; Kind < Kinds; ++Kind)
     {
         const bool bFlux = Kind == Tiers;
-        // A new Flux starts at Mk.1's default until a speed is typed in (AHyperbeltSubsystem::Place).
-        const float Speed = ToSpeed(bFlux ? DefaultSpeeds[0] : Wanted[Kind]);
+        // A new Flux starts at Mk.1's default until a speed is typed in (AHyperbeltSubsystem::Place). Its class sits a hair above
+        // that: only a speed other than the class's is written to a blueprint, and a run typed at exactly 2,400 has to be.
+        const float Speed = bFlux ? ToSpeed(DefaultSpeeds[0]) + .1f : ToSpeed(Wanted[Kind]);
         const float PerMinute = bFlux ? FluxMaxSpeed : ToPerMinute(Speed);
         if (!bFlux)
         {
@@ -1277,6 +1303,10 @@ void ApplySpeeds(const float (&Wanted)[Tiers])
 }
 } // namespace
 
+#if HYPERBELT_SELFTEST
+#include "SelfTest.inl"
+#endif
+
 AHyperbeltSubsystem::AHyperbeltSubsystem()
 {
     ReplicationPolicy = ESubsystemReplicationPolicy::SpawnOnServer_Replicate;
@@ -1304,6 +1334,9 @@ void AHyperbeltSubsystem::BeginPlay()
             Settings->SubscribeToOptionUpdate(SpeedKey(Tier), Changed);
     }
     Sync();
+#if HYPERBELT_SELFTEST
+    GetWorldTimerManager().SetTimer(TestTimer, FTimerDelegate::CreateWeakLambda(this, [this] { FHyperbeltSelfTest::Run(this); }), 5.f, false);
+#endif
 }
 
 void AHyperbeltSubsystem::OnSetting(FString Id, FVariant Value)
@@ -1381,6 +1414,31 @@ void AHyperbeltSubsystem::Record(AFGBuildableConveyorBase *Belt, float Speed)
     }
 }
 
+float AHyperbeltSubsystem::NewRunSpeed(const FPlayerInfoHandle &Player) const
+{
+    for (const FHyperbeltPlayerSpeed &Entry : PlayerSpeeds)
+        if (Entry.Player.IsSameAccount(Player))
+            return Entry.Speed;
+    return FluxSpeed > 0.f ? FluxSpeed : ToSpeed(DefaultSpeeds[0]);
+}
+
+void AHyperbeltSubsystem::Remember(const FPlayerInfoHandle &Player, float PerMinute)
+{
+    if (!HasAuthority() || !FMath::IsFinite(PerMinute))
+        return;
+    const float Speed = ToSpeed(PerMinute, FluxMaxSpeed);
+    if (!Player.IsValid())
+    {
+        FluxSpeed = Speed;
+        return;
+    }
+    FHyperbeltPlayerSpeed *Entry = PlayerSpeeds.FindByPredicate([&](const FHyperbeltPlayerSpeed &Known) { return Known.Player.IsSameAccount(Player); });
+    if (!Entry)
+        Entry = &PlayerSpeeds.AddDefaulted_GetRef();
+    Entry->Player = Player;
+    Entry->Speed = Speed;
+}
+
 // A belt with a record runs at it. One without gets one if it is a Flux, or while tier belts keep their placed speed.
 void AHyperbeltSubsystem::Place(AFGBuildableConveyorBase *Belt)
 {
@@ -1390,37 +1448,51 @@ void AHyperbeltSubsystem::Place(AFGBuildableConveyorBase *Belt)
     float Speed = Known ? *Known : ClassSpeed(Belt);
     if (!Known && IsFlux(Belt->GetClass()))
     {
-        // A piece built onto a run takes the run's speed; a new run starts at the last speed typed in.
-        if (FluxSpeed > 0.f)
-            Speed = FluxSpeed;
+        // One from a blueprint brings its own speed. A piece built onto a run takes the run's; a new run starts at its builder's last.
+        Speed = OwnSpeed(Belt);
         for (const UFGFactoryConnectionComponent *End : {Belt->GetConnection0(), Belt->GetConnection1()})
-        {
-            const AFGBuildableConveyorBase *Next = JoinedFlux(End);
-            if (const float *Run = Next ? Find(Next) : nullptr)
+            if (const AFGBuildableConveyorBase *Next = Speed > 0.f ? nullptr : JoinedFlux(End))
             {
-                Speed = *Run;
-                break;
+                const float *Run = Find(Next);
+                Speed = Run ? *Run : OwnSpeed(Next); // Next may be from the same blueprint, still waiting its turn
             }
-        }
+        if (Speed <= 0.f)
+            Speed = NewRunSpeed(Belt->BuiltBy);
         Record(Belt, Speed);
     }
     else if (!Known && bKeepPlaced)
-        Record(Belt, Speed = Belt->GetSpeed()); // what it runs at now: the class may already have a speed changed in the same apply
+    {
+        // What it runs at now, or ran at in the blueprint: the class may already have a speed changed in the same apply.
+        if (const float Own = OwnSpeed(Belt); Own > 0.f)
+            Speed = Own;
+        Record(Belt, Speed);
+    }
     SetBeltSpeed(Belt, Speed);
 }
 
 void AHyperbeltSubsystem::OnBuilt(AFGBuildable *Buildable)
 {
-    if (auto *Belt = Cast<AFGBuildableConveyorBase>(Buildable))
-    {
-        const int32 Before = Records.Num();
-        Place(Belt);
-        UpdateChains(GetWorld());
-        // Only a speed other than its tier's reaches Shown; Publish walks every record, so a big blueprint with "keep placed
-        // speed" on (a record per belt) published once per belt.
-        if (Records.Num() != Before && Find(Belt) && *Find(Belt) != ClassSpeed(Belt))
-            Publish();
-    }
+    Queue(Buildable);
+}
+
+void AHyperbeltSubsystem::Queue(AFGBuildable *Built)
+{
+    auto *Belt = Cast<AFGBuildableConveyorBase>(Built);
+    if (!HasAuthority() || !Belt || !HyperClasses.Contains(Belt->GetClass()))
+        return;
+    if (Queued.IsEmpty())
+        GetWorldTimerManager().SetTimerForNextTick(this, &AHyperbeltSubsystem::PlaceQueued);
+    Queued.Add(Belt);
+}
+
+void AHyperbeltSubsystem::PlaceQueued()
+{
+    for (const TWeakObjectPtr<AFGBuildableConveyorBase> &Belt : Queued)
+        if (Belt.IsValid())
+            Place(Belt.Get());
+    Queued.Reset();
+    UpdateChains(GetWorld());
+    Publish(); // walks every record, so once for a whole blueprint
 }
 
 void AHyperbeltSubsystem::Inherit(const AFGBuildableConveyorBase *From, AFGBuildableConveyorBase *To)
@@ -1443,14 +1515,14 @@ void AHyperbeltSubsystem::SetRunSpeed(AFGBuildableConveyorBase *Belt, float PerM
 {
     if (!HasAuthority() || !IsValid(Belt) || !IsFlux(Belt->GetClass()) || !FMath::IsFinite(PerMinute))
         return;
-    FluxSpeed = ToSpeed(PerMinute, FluxMaxSpeed);
+    const float Speed = ToSpeed(PerMinute, FluxMaxSpeed);
     // The run: every Flux belt and lift joined end to end with this one. Splitters, mergers and machines end it.
     TArray<AFGBuildableConveyorBase *> Run{Belt};
     TSet<AFGBuildableConveyorBase *> Seen{Belt};
     for (int32 i = 0; i < Run.Num(); ++i)
     {
-        Record(Run[i], FluxSpeed);
-        SetBeltSpeed(Run[i], FluxSpeed);
+        Record(Run[i], Speed);
+        SetBeltSpeed(Run[i], Speed);
         for (const UFGFactoryConnectionComponent *End : {Run[i]->GetConnection0(), Run[i]->GetConnection1()})
             if (AFGBuildableConveyorBase *Next = JoinedFlux(End); Next && !Seen.Contains(Next))
             {
@@ -1460,7 +1532,7 @@ void AHyperbeltSubsystem::SetRunSpeed(AFGBuildableConveyorBase *Belt, float PerM
     }
     UpdateChains(GetWorld());
     Publish();
-    UE_LOG(LogHyperbelt, Display, TEXT("Flux run of %d set to %.0f items/min"), Run.Num(), ToPerMinute(FluxSpeed));
+    UE_LOG(LogHyperbelt, Display, TEXT("Flux run of %d set to %.0f items/min"), Run.Num(), ToPerMinute(Speed));
 }
 
 // Clients: the host's tier speeds onto the classes, then every belt its own speed.
@@ -1509,8 +1581,13 @@ void UHyperbeltRemoteCallObject::GetLifetimeReplicatedProps(TArray<FLifetimeProp
 
 void UHyperbeltRemoteCallObject::Server_SetSpeed_Implementation(AFGBuildableConveyorBase *Belt, float PerMinute)
 {
-    if (AHyperbeltSubsystem *Store = SpeedStore(this))
-        Store->SetRunSpeed(Belt, PerMinute);
+    AHyperbeltSubsystem *Store = SpeedStore(this);
+    if (!Store || !IsValid(Belt) || !IsFlux(Belt->GetClass()))
+        return;
+    // The handle the game marks what this player builds with (AFGBuildable::BuiltBy).
+    const AFGCharacterPlayer *Player = GetOwnerPlayerCharacter();
+    Store->Remember(Player ? Player->GetPlayerInfoHandle() : FPlayerInfoHandle(), PerMinute);
+    Store->SetRunSpeed(Belt, PerMinute);
 }
 
 // The window follows Teleport Logistics' (TeleportLogisticsWidget.cpp): same colours, font, buttons, fields and close path.
