@@ -47,11 +47,48 @@ struct FHyperbeltSelfTest
         FTimerHandle Timer;
         Store->GetWorldTimerManager().SetTimer(Timer, FTimerDelegate::CreateWeakLambda(Store, MoveTemp(Then)), 1.f, false);
     }
+    template <typename T> static T &Field(UClass *Class, UClass *Owner, const TCHAR *Name)
+    {
+        return *FindFProperty<FProperty>(Owner, Name)->ContainerPtrToValuePtr<T>(Class->GetDefaultObject());
+    }
+    /** Changes Mk.1's costs and name and clears its unlocks, as a ContentLib patch does (bPatch), then checks they are still so. */
+    static void Patched(bool bPatch, const TCHAR *When)
+    {
+        UClass *Recipe = LoadClass<UFGRecipe>(nullptr, TEXT("/Hyperbelt/Recipe_HyperliftMk1.Recipe_HyperliftMk1_C"));
+        UClass *Node = LoadClass<UFGSchematic>(nullptr, TEXT("/Hyperbelt/Research_HyperbeltMk1.Research_HyperbeltMk1_C"));
+        auto &Build = Field<TArray<FItemAmount>>(Recipe, UFGRecipe::StaticClass(), TEXT("mIngredients"));
+        auto &Cost = Field<TArray<FItemAmount>>(Node, UFGSchematic::StaticClass(), TEXT("mCost"));
+        auto &Unlocks = Field<TArray<TObjectPtr<UFGUnlock>>>(Node, UFGSchematic::StaticClass(), TEXT("mUnlocks"));
+        auto &Name = Field<FText>(Node, UFGSchematic::StaticClass(), TEXT("mDisplayName"));
+        if (bPatch)
+        {
+            Check(Build.Num() == 1 && Build[0].Amount == 4 && Cost.Num() == 3 && Unlocks.Num() == 1, TEXT("Mk.1 has its own costs and unlock"));
+            Build[0].Amount = 77;
+            Cost.SetNum(1);
+            Cost[0].Amount = 7;
+            Unlocks.Reset();
+            Name = FText::FromString(TEXT("Patched"));
+            float PerMinute[Tiers];
+            FMemory::Memcpy(PerMinute, CurrentSpeeds, sizeof(PerMinute));
+            PerMinute[0] = 3000.f;
+            ApplySpeeds(PerMinute);
+            UClass *Belt = LoadClass<AFGBuildableConveyorBase>(nullptr, TEXT("/Hyperbelt/Build_HyperliftMk1.Build_HyperliftMk1_C"));
+            const FString Info = UFGSchematic::GetSchematicDescription(Node).ToString();
+            Check(FMath::IsNearlyEqual(ToPerMinute(Belt->GetDefaultObject<AFGBuildableConveyorBase>()->GetSpeed()), 3000.f, 1.f) && Info.Contains(TEXT("3,000")),
+                  TEXT("a changed speed still reaches the class and the research's description: ") + Info);
+            PerMinute[0] = DefaultSpeeds[0];
+            ApplySpeeds(PerMinute);
+        }
+        Check(Build.Num() == 1 && Build[0].Amount == 77, FString::Printf(TEXT("%s: patched build cost kept"), When));
+        Check(Cost.Num() == 1 && Cost[0].Amount == 7, FString::Printf(TEXT("%s: patched research cost kept"), When));
+        Check(Unlocks.IsEmpty() && Name.ToString() == TEXT("Patched"), FString::Printf(TEXT("%s: patched unlocks and name kept"), When));
+    }
     static void Run(AHyperbeltSubsystem *Store)
     {
         const FPlayerInfoHandle A = Player(101), B = Player(102);
         if (Store->PlayerSpeeds.Num())
         {
+            Patched(false, TEXT("loaded")); // the same process: GameModeInitializedEvent has applied the save's speeds since
             Check(FMath::IsNearlyEqual(ToPerMinute(Store->NewRunSpeed(A)), 6000.f, 1.f), TEXT("loaded: player A's last speed"));
             Check(FMath::IsNearlyEqual(ToPerMinute(Store->NewRunSpeed(B)), 240000.f, 1.f), TEXT("loaded: player B's last speed"));
             int32 Slow = 0, Fast = 0, Other = 0;
@@ -65,6 +102,8 @@ struct FHyperbeltSelfTest
             UE_LOG(LogHyperbelt, Display, TEXT("SELFTEST loaded"));
             return;
         }
+        Patched(true, TEXT("speeds applied again"));
+        HyperCosts::Test(Store->GetWorld(), CostsKey, 21, [](bool bPass, const FString &What) { Check(bPass, What); });
         Rates();
         Published(Store, [=] { Ends(Store, [=] { Speeds(Store); }); });
     }

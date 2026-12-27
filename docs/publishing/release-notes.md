@@ -1,13 +1,20 @@
-An AWESOME Sink that is switched off no longer takes items from a fast belt.
+Choose what the mod costs in each save: Standard, Early game or Free.
+
+## New
+
+- **Research and build costs:** a setting under pause menu > **Mod Savegame Settings**. It applies straight away, to every player.
+- **Standard:** the same costs as before. This is the default.
+- **Early game:** parts you can make much sooner. For example, a Hyperbelt Mk.1 costs 1 Reinforced Iron Plate instead of 2 Alclad Aluminum Sheet, and its research 50 Reinforced Iron Plate. Hyperlifts still cost double. [All the Early game costs](https://github.com/josh-tf/hyperbelt#readme).
+- **Free:** no parts needed. Research is still done in order.
+
+Dismantling gives back what a building costs at the time, not what you paid. ContentLib patches apply on Standard.
 
 ## Fixed
 
-- **Sinks on standby or without power kept sinking:** an AWESOME Sink at the end of a fast belt still took items and scored points. It now stops, as it does on a vanilla belt. The same goes for any machine on standby or without power at a fast belt's end.
-- **Fast belts drawn at the wrong speed in multiplayer:** the host sends players the speeds of up to 2,000 belts, and since 0.12.4 every Flux counted, even at its starting 2,400 a minute. In a big base, other players could see fast Flux belts moving at 2,400. A Flux at 2,400 no longer counts.
-- **Decimals in the speed window:** 2500.5 was read as 25,005 and set 25,000. It now sets 2,500. Thousands separators still work, as a comma, a dot or a space, and text that isn't a number is ignored.
+- **Recipe and research changes from other mods:** Hyperbelt set its own costs after ContentLib had applied its patches, so yours were overwritten. They now stay.
 
 ## Install
 
-Use [Satisfactory Mod Manager](https://smm.ficsit.app/) and search for Hyperbelt. For a manual install, download the zip for your platform (`Hyperbelt-0.12.5-Windows.zip`, `-WindowsServer.zip` or `-LinuxServer.zip`) and extract it into `FactoryGame/Mods/Hyperbelt`. `Hyperbelt-0.12.5.zip` holds all three and is the one mod managers use.
+This version isn't on ficsit.app yet, so Satisfactory Mod Manager still installs an older one. To get it now, download the zip for your platform (`Hyperbelt-0.13.0-Windows.zip`, `-WindowsServer.zip` or `-LinuxServer.zip`) and extract it into `FactoryGame/Mods/Hyperbelt`. `Hyperbelt-0.13.0.zip` holds all three, for mod managers.
 
 Built for Satisfactory 1.2.6 with SML 3.12.1. Use the same mod version on the server and every client. Joining a dedicated server works through Server Manager, not the session browser.

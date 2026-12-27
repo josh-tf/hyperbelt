@@ -66,6 +66,31 @@ msgid "Hyperbelt"
 msgstr "Hyperbelt"
 
 #: Hyperbelt.cpp
+msgctxt "Hyperbelt,CostsEarly"
+msgid "Early game"
+msgstr "Início de jogo"
+
+#: Hyperbelt.cpp
+msgctxt "Hyperbelt,CostsFree"
+msgid "Free"
+msgstr "Grátis"
+
+#: Hyperbelt.cpp
+msgctxt "Hyperbelt,CostsName"
+msgid "Research and build costs"
+msgstr "Custos de pesquisa e construção"
+
+#: Hyperbelt.cpp
+msgctxt "Hyperbelt,CostsStandard"
+msgid "Standard"
+msgstr "Padrão"
+
+#: Hyperbelt.cpp
+msgctxt "Hyperbelt,CostsTip"
+msgid "What this mod's research and buildings cost in this save. Applies straight away.\n\nStandard: the normal costs.\n\nEarly game: parts you can make much sooner.\n\nFree: no parts needed. Research is still done in order.\n\nDismantling gives back what a building costs at the time, not what you paid."
+msgstr "Quanto custam as pesquisas e as construções deste mod neste save. Vale na hora.\n\nPadrão: os custos normais.\n\nInício de jogo: peças que você consegue fazer bem mais cedo.\n\nGrátis: nenhuma peça necessária. As pesquisas ainda são feitas em ordem.\n\nAo desmontar, você recebe o que a construção custa no momento, não o que pagou."
+
+#: Hyperbelt.cpp
 msgctxt "Hyperbelt,FluxName"
 msgid "{0} Flux"
 msgstr "{0} Flux"

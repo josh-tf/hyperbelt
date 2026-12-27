@@ -23,6 +23,8 @@ Six new tiers of conveyor belt and lift, built on the game's Mk.6 with their own
 
 Unlocks through the **Hyperbelt** research tree in the MAM.
 
+**Costs too high for where you are?** Each save can switch to **Early game** or **Free** costs with **Research and build costs**, in pause menu > Mod Savegame Settings.
+
 ## How it's different
 
 Most belt-speed mods raise a belt's speed and let the game cope. At high speeds it can't: items skip, vanish or jam. Some mods tick the whole factory faster instead, which costs frame rate across the entire save.

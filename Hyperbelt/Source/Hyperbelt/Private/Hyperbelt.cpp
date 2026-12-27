@@ -7,6 +7,7 @@
 //    game's factory tick and run right after it in small rounds (the fast pass). The rest of the factory
 //    keeps the game's own tick rate.
 #include "Hyperbelt.h"
+#include "HyperCosts.h"
 
 #include "Buildables/FGBuildableAttachmentMerger.h"
 #include "Buildables/FGBuildableConveyorAttachment.h"
@@ -145,6 +146,7 @@ const TCHAR *const KeepKey = TEXT("Hyperbelt.KeepPlacedSpeed");
 constexpr float DefaultSpeeds[Tiers] = {2400.f, 10000.f, 30000.f, 60000.f, 90000.f, 120000.f};
 constexpr float MinSpeed = 1200.f, MaxSpeed = 120000.f, FluxMaxSpeed = 240000.f; // the Flux goes past the tiers' sliders
 // This save's settings, as last applied.
+const TCHAR *const CostsKey = TEXT("Hyperbelt.Costs"); // session setting: HyperCosts.h
 float CurrentSpeeds[Tiers] = {2400.f, 10000.f, 30000.f, 60000.f, 90000.f, 120000.f};
 bool bKeepPlaced = false;
 // Most per-belt speeds sent to clients: the engine refuses to replicate an array past 2,048 elements.
@@ -928,9 +930,6 @@ void FluxUse(TCallScope<void (*)(AFGBuildableConveyorBase *, AFGCharacterPlayer 
 // these that is loaded, so every installed mod lands in the same tab. Keep this list the same in all three mods.
 constexpr float HyperTabPriority = 3.5f;  // between Logistics (3) and Organization (4)
 const TCHAR *const HyperTabKey = TEXT("HyperTab");
-// The setting as last applied. ApplySpeeds re-runs every descriptor's Setup (their names carry the speeds) whenever a save's
-// speeds arrive, which copies the vanilla place back; Setup puts them straight back in the tab while this is on.
-bool bInHyperTab = false;
 UClass *HyperTab()
 {
     for (const TCHAR *Path : {TEXT("/Script/Hyperbelt.HyperbeltHyperCategory"), TEXT("/Script/Hyperpipes.HyperpipesHyperCategory"),
@@ -969,8 +968,6 @@ void UHyperbeltDescriptor::Setup(UClass *Buildable, const UObject *Vanilla, cons
         mSubCategories = {Ours};
     }
     InlineCategory = mCategory;
-    if (bInHyperTab)
-        PlaceInMenu(true);
 }
 void UHyperbeltDescriptor::PlaceInMenu(bool InHyperTab)
 {
@@ -990,8 +987,7 @@ void UHyperbeltSubCategory::Follow(UClass *Ours, TSubclassOf<UFGCategory> Vanill
 {
     // The menu sorts sections by priority, lowest first. A hair above the vanilla section puts ours straight after it.
     // ponytail: assumes no vanilla section sits within 0.01 of another; read the next one's priority if that changes.
-    if (!bInHyperTab) // in the tab, Place set the section's order there; a re-run Setup must not undo it
-        Ours->GetDefaultObject<UHyperbeltSubCategory>()->mMenuPriority = Vanilla.GetDefaultObject()->GetMenuPriorityFromInstance() + 0.01f;
+    Ours->GetDefaultObject<UHyperbeltSubCategory>()->mMenuPriority = Vanilla.GetDefaultObject()->GetMenuPriorityFromInstance() + 0.01f;
 }
 void UHyperbeltSubCategory::Place(UClass *Ours, bool InHyperTab, float InTab)
 {
@@ -1050,7 +1046,6 @@ void UHyperbeltGameInstanceModule::PlaceInMenu()
 {
     const UConfigPropertyBool *Setting = HyperTabSetting(GetGameInstance());
     const bool InTab = Setting && Setting->Value;
-    bInHyperTab = InTab;
     for (TObjectIterator<UClass> It; It; ++It)
         if (It->IsChildOf<UHyperbeltDescriptor>())
             It->GetDefaultObject<UHyperbeltDescriptor>()->PlaceInMenu(InTab);
@@ -1079,6 +1074,12 @@ UHyperbeltGameInstanceModule::UHyperbeltGameInstanceModule()
 
 void UHyperbeltGameInstanceModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
 {
+    if (Phase == ELifecyclePhase::CONSTRUCTION)
+    {
+        // Costs go on in this first phase, before ContentLib's recipe and schematic patches (its Blueprint module applies them in
+        // this same phase, and SML runs C++ modules first). Any later and ours would overwrite them.
+        ApplySpeeds(DefaultSpeeds);
+    }
     if (Phase == ELifecyclePhase::INITIALIZATION)
     {
         // One slider per tier under pause menu > Mod Savegame Settings (and on the new game screen); SML stores them in the save.
@@ -1095,6 +1096,12 @@ void UHyperbeltGameInstanceModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
         Keep->ApplyType = UFGUserSettingApplyType::StaticClass();
         Keep->ValueSelector = NewObject<UFGUserSetting_CheckBox>(Keep);
         SessionSettings.Add(Keep);
+        SessionSettings.Add(HyperCosts::Create(this, CostsKey, UHyperbeltSettingsCategory::StaticClass(), float(Tiers + 1),
+            NSLOCTEXT("Hyperbelt", "CostsName", "Research and build costs"),
+            NSLOCTEXT("Hyperbelt", "CostsTip", "What this mod's research and buildings cost in this save. Applies straight away.\n\nStandard: the normal costs.\n\nEarly game: "
+                                "parts you can make much sooner.\n\nFree: no parts needed. Research is still done in order.\n\nDismantling gives "
+                                "back what a building costs at the time, not what you paid."),
+            {NSLOCTEXT("Hyperbelt", "CostsStandard", "Standard"), NSLOCTEXT("Hyperbelt", "CostsEarly", "Early game"), NSLOCTEXT("Hyperbelt", "CostsFree", "Free")}));
         for (int32 Tier = 0; Tier < Tiers; ++Tier)
         {
             auto *Setting = NewObject<USMLSessionSetting>(this, *FString::Printf(TEXT("SpeedMk%d"), Tier + 1));
@@ -1128,7 +1135,6 @@ void UHyperbeltGameInstanceModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
     }
     if (Phase != ELifecyclePhase::INITIALIZATION)
         return;
-    ApplySpeeds(DefaultSpeeds);
     // Every time a world's game mode starts (the server's; clients get the host's values from AHyperbeltSubsystem):
     // read this save's speeds before its belts start moving.
     FGameModeEvents::GameModeInitializedEvent.AddWeakLambda(this, [](AGameModeBase *GameMode) {
@@ -1202,8 +1208,9 @@ void UHyperbeltGameInstanceModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
 
 namespace
 {
-// Applies each tier's speed (items/min), and every kind's names and costs, to the classes. Belts already in a world
-// are the caller's business.
+// Applies each tier's speed (items/min), and the descriptions that quote it, to the classes. Names, costs, unlocks and menu
+// places are set by the first call only, at startup: this runs again for every world and speed change, and by then other mods
+// (ContentLib's recipe and schematic patches) may have changed them. Belts already in a world are the caller's business.
 void ApplySpeeds(const float (&Wanted)[Tiers])
 {
     FFloatProperty *SpeedProperty = FindFProperty<FFloatProperty>(AFGBuildableConveyorBase::StaticClass(), TEXT("mSpeed"));
@@ -1244,6 +1251,26 @@ void ApplySpeeds(const float (&Wanted)[Tiers])
         Items({{TEXT("FicsiteMesh"), 2}, {TEXT("TimeCrystal"), 2}, {TEXT("SingularityCell"), 1}}),
         Items({{TEXT("FicsiteMesh"), 2}, {TEXT("TimeCrystal"), 2}, {TEXT("SAMFluctuator"), 2}}),
     };
+    // The Early game choice of the costs setting (HyperCosts.h): Mk.1 to Mk.4 build for what the vanilla
+    // Mk.2 to Mk.5 belts do.
+    const TArray<FItemAmount> EarlyResearch[Kinds] = {
+        Items({{TEXT("IronPlateReinforced"), 50}}),
+        Items({{TEXT("SteelPlate"), 100}}),
+        Items({{TEXT("SteelPlateReinforced"), 50}}),
+        Items({{TEXT("AluminumPlate"), 100}}),
+        Items({{TEXT("AluminumPlate"), 200}}),
+        Items({{TEXT("AluminumPlate"), 200}, {TEXT("AluminumPlateReinforced"), 50}}),
+        Items({{TEXT("AluminumPlate"), 200}, {TEXT("AluminumPlateReinforced"), 50}}),
+    };
+    const TArray<FItemAmount> EarlyBuild[Kinds] = {
+        Items({{TEXT("IronPlateReinforced"), 1}}),
+        Items({{TEXT("SteelPlate"), 1}}),
+        Items({{TEXT("SteelPlateReinforced"), 1}}),
+        Items({{TEXT("AluminumPlate"), 1}}),
+        Items({{TEXT("AluminumPlate"), 2}}),
+        Items({{TEXT("AluminumPlate"), 2}, {TEXT("AluminumPlateReinforced"), 1}}),
+        Items({{TEXT("AluminumPlate"), 2}, {TEXT("AluminumPlateReinforced"), 1}}),
+    };
     struct FPart
     {
         const TCHAR *Asset, *Vanilla;
@@ -1257,6 +1284,7 @@ void ApplySpeeds(const float (&Wanted)[Tiers])
         {TEXT("Hyperlift"), TEXT("ConveyorLiftMk6/Desc_ConveyorLiftMk6"), true,
          NSLOCTEXT("Hyperbelt", "LiftUse", "Used to move resources between floors."), 2},
     };
+    const bool bFirst = HyperClasses.IsEmpty();
     for (int32 Kind = 0; Kind < Kinds; ++Kind)
     {
         const bool bFlux = Kind == Tiers;
@@ -1271,18 +1299,23 @@ void ApplySpeeds(const float (&Wanted)[Tiers])
         }
         UClass *Schematic =
             LoadClass<UHyperbeltSchematic>(nullptr, *FString::Printf(TEXT("/Hyperbelt/Research_HyperbeltMk%d.Research_HyperbeltMk%d_C"), Kind + 1, Kind + 1));
-        auto *Unlock = Schematic ? Cast<UHyperbeltUnlock>(UFGSchematic::GetUnlocks(Schematic)[0]) : nullptr;
+        auto *Unlock = bFirst && Schematic ? Cast<UHyperbeltUnlock>(UFGSchematic::GetUnlocks(Schematic)[0]) : nullptr;
         if (Schematic)
         {
             Schematic->AddToRoot();
-            Schematic->GetDefaultObject<UHyperbeltSchematic>()->Setup(
-                KindName(false, Kind),
+            const FText Info =
                 FText::Format(bFlux ? NSLOCTEXT("Hyperbelt", "ResearchFlux",
                                                 "Unlocks the {0} and {1}: each run takes the speed you type into it, up to {2} resources per minute.")
                                     : NSLOCTEXT("Hyperbelt", "ResearchInfo", "Unlocks the {0} and {1}: up to {2} resources per minute."),
-                              KindName(false, Kind), KindName(true, Kind), FText::AsNumber(FMath::RoundToInt(PerMinute))),
-                Research[Kind],
-                LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Hyperbelt/Icons/Icon_HyperbeltMk%d.Icon_HyperbeltMk%d"), Kind + 1, Kind + 1)));
+                              KindName(false, Kind), KindName(true, Kind), FText::AsNumber(FMath::RoundToInt(PerMinute)));
+            auto *Node = Schematic->GetDefaultObject<UHyperbeltSchematic>();
+            if (bFirst)
+                HyperCosts::Add(Schematic, EarlyResearch[Kind]);
+            if (bFirst)
+                Node->Setup(KindName(false, Kind), Info, Research[Kind],
+                            LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Hyperbelt/Icons/Icon_HyperbeltMk%d.Icon_HyperbeltMk%d"), Kind + 1, Kind + 1)));
+            else
+                Node->SetDescription(Info);
         }
         for (const FPart &Part : Parts)
         {
@@ -1296,7 +1329,7 @@ void ApplySpeeds(const float (&Wanted)[Tiers])
                 nullptr, *FString::Printf(TEXT("/Game/FactoryGame/Buildable/Factory/%s.%s_C"), Part.Vanilla,
                                           *FPaths::GetCleanFilename(Part.Vanilla)));
             const FText Name = KindName(Part.bLift, Kind);
-            if (!Buildable || !Descriptor || !Recipe || !SpeedProperty || !Unlock)
+            if (!Buildable || !Descriptor || !Recipe || !SpeedProperty || (bFirst && !Unlock))
             {
                 UE_LOG(LogHyperbelt, Error, TEXT("Could not load %s; it will not be buildable"), *Name.ToString());
                 continue;
@@ -1322,13 +1355,20 @@ void ApplySpeeds(const float (&Wanted)[Tiers])
                 if (const auto *Usable = FindFProperty<FBoolProperty>(AFGBuildable::StaticClass(), TEXT("mIsUseable")))
                     Usable->SetPropertyValue_InContainer(Defaults, true);
             }
-            SetText(Defaults, TEXT("mDisplayName"), Name);
             SetText(Defaults, TEXT("mDescription"), Description);
+            if (!bFirst)
+            {
+                Descriptor->GetDefaultObject<UHyperbeltDescriptor>()->SetDescription(Description);
+                continue;
+            }
+            SetText(Defaults, TEXT("mDisplayName"), Name);
             Descriptor->GetDefaultObject<UHyperbeltDescriptor>()->Setup(Buildable, Vanilla ? Vanilla->GetDefaultObject() : nullptr,
                                                                         Name, Description, Kind + 1);
-            TArray<FItemAmount> Cost = Build[Kind];
-            for (FItemAmount &Item : Cost)
-                Item.Amount *= Part.CostScale;
+            TArray<FItemAmount> Cost = Build[Kind], Early = EarlyBuild[Kind];
+            for (TArray<FItemAmount> *List : {&Cost, &Early})
+                for (FItemAmount &Item : *List)
+                    Item.Amount *= Part.CostScale;
+            HyperCosts::Add(Recipe, Early);
             Recipe->GetDefaultObject<UHyperbeltRecipe>()->Setup(Descriptor, Cost);
             Unlock->Add(Recipe);
         }

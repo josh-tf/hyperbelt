@@ -34,6 +34,7 @@ class HYPERBELT_API UHyperbeltDescriptor : public UFGBuildingDescriptor
     GENERATED_BODY()
   public:
     void Setup(UClass *Buildable, const UObject *VanillaDescriptor, const FText &Name, const FText &Description, int32 Tier);
+    void SetDescription(const FText &Description) { mDescription = Description; }
     /** Into the shared Hyper tab, or back to the inline place Setup copied from the vanilla part. */
     void PlaceInMenu(bool InHyperTab);
 
@@ -107,6 +108,7 @@ class HYPERBELT_API UHyperbeltSchematic : public UFGSchematic
   public:
     UHyperbeltSchematic();
     void Setup(const FText &Name, const FText &Description, const TArray<FItemAmount> &Cost, UTexture2D *Icon);
+    void SetDescription(const FText &Description) { mDescription = Description; }
 };
 
 UCLASS()
