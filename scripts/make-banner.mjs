@@ -1,49 +1,23 @@
-// The README / ficsit.app banner and the 512px logo (docs/media), composed from scripts/make-media.py's renders.
-// Run: node scripts/make-banner.mjs   (needs Playwright's Chromium; OpenSans Bold from FONT)
-import {readFile} from 'node:fs/promises';
-const env = process.env;
-const {chromium} = await import(env.PLAYWRIGHT ?? '/home/dev/.claude/skills/playwright-skill/node_modules/playwright/index.mjs');
-const FONT = env.FONT ?? new URL('../../teleportlogistics/assets/vendor/OpenSans/OpenSans-Bold.ttf', import.meta.url).pathname;
-const media = new URL('../docs/media/', import.meta.url).pathname;
-const b64 = async p => (await readFile(p)).toString('base64');
-const img = async n => `data:image/png;base64,${await b64(media + `render-${n}.png`)}`;
-const face = await b64(FONT);
-const LIFTS = []; for (let t = 1; t <= 7; t++) LIFTS.push(await img('hyperlift-mk' + t));
-const [L1, L6, L7] = [LIFTS[0], LIFTS[5], LIFTS[6]];
-const RUNS = await img('hyperbelt-runs');
-const BELTS = []; for (let t = 1; t <= 7; t++) BELTS.push(await img('hyperbelt-mk' + t));
-// Tier light colours, Mk.1 to Flux (make-icons.py TIER_LIGHTS)
-const colours = ['#28d7ff', '#ffaa1e', '#ff32c8', '#46ff5a', '#ff3c2d', '#965aff', '#ffffff'], rainbow = colours.join(',');
+// The README / ficsit.app banner, the 1024px logo and the listing's two line-ups (docs/media), from scripts/make-media.py's renders.
+// Run: node scripts/make-banner.mjs   (see brand.mjs for what it needs)
+import {banner, draw, group, logo, room, text} from './brand.mjs';
+const belt = t => `docs/media/render-hyperbelt-mk${t}.png`, lift = t => `docs/media/render-hyperlift-mk${t}.png`;
+const floor = '#8FB4F5', ink = '#0F2F8F';
 const TIERS = [['Mk.1', '2,400'], ['Mk.2', '10,000'], ['Mk.3', '30,000'], ['Mk.4', '60,000'], ['Mk.5', '90,000'], ['Mk.6', '120,000'], ['Flux', 'up to 240,000']];
-const css = `@font-face{font-family:Plate;src:url(data:font/ttf;base64,${face});font-weight:700}
-*{box-sizing:border-box}body{margin:0;overflow:hidden;font-family:Arial,sans-serif;
-background:#1a2733;background-image:linear-gradient(rgba(255,255,255,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.06) 1px,transparent 1px),linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);background-size:100px 100px,100px 100px,20px 20px,20px 20px}
-img{filter:drop-shadow(0 14px 18px rgba(0,0,0,.45))}.t{font:700 74px/1 Plate;color:#f2f4f6;text-shadow:0 4px 10px #0009}`;
-const pages = {
-  'banner.png': [1600, 400, `<div style="display:flex;align-items:center;justify-content:space-between;height:100%;padding:0 60px 0 90px">
-    <div><div style="font:700 14px Plate;letter-spacing:.3em;color:#7f97aa;margin-bottom:18px">SCHEMATIC // LOGISTICS</div>
-      <div style="font:700 88px/1 Plate;letter-spacing:.055em;color:#f2f4f6">HYPERBELT</div>
-      <div style="white-space:nowrap;font-size:26px;color:#c9d6e0;margin-top:20px">Six tiers and the Flux. Up to 240,000 items a minute.</div>
-      <div style="height:6px;width:340px;margin-top:22px;border-radius:3px;background:linear-gradient(90deg,${rainbow})"></div></div>
-    <div style="display:flex;align-items:center;gap:30px"><img src="${RUNS}" style="height:300px">
-      <div style="display:flex;align-items:center">${[L1, L6, L7].map(l => `<img src="${l}" style="height:265px;margin:0 -12px">`).join('')}</div></div></div>`],
-  // Listing graphics: every belt and every lift, labelled with its default speed.
-  'lineup-belts.png': [860, 470, `<div style="height:100%;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:10px 18px;padding:0 30px">
-    ${BELTS.map((b, i) => `<div style="width:180px;text-align:center"><img src="${b}" style="width:170px"><div style="font:700 17px Plate;color:${colours[i]};margin-top:4px">${TIERS[i][0]}</div><div style="font:700 13px Plate;color:#9fb3c3">${TIERS[i][1]} / min</div></div>`).join('')}</div>`],
-  'lineup-lifts.png': [860, 330, `<div style="height:100%;display:flex;align-items:flex-end;justify-content:center;gap:4px;padding-bottom:22px">
-    ${LIFTS.map((l, i) => `<div style="text-align:center"><img src="${l}" style="height:230px"><div style="font:700 17px Plate;color:${colours[i]};margin-top:6px">${TIERS[i][0]}</div><div style="font:700 13px Plate;color:#9fb3c3">${TIERS[i][1]} / min</div></div>`).join('')}</div>`],
-  'logo.png': [512, 512, `<div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:22px 0 26px">
-    <div class=t>HYPERBELT</div>
-    <div style="display:flex;align-items:center"><img src="${L7}" style="height:290px;margin-right:-60px;position:relative;z-index:1"><img src="${RUNS}" style="width:340px"></div>
-    <div class=t style="font-size:62px">UP TO 240k IPM!</div></div>`],
-};
-const browser = await chromium.launch(env.CHROME ? {executablePath: env.CHROME} : {});
-for (const [name, [w, h, body]] of Object.entries(pages)) {
-  const page = await browser.newPage({viewport: {width: w, height: h}, deviceScaleFactor: 2});
-  await page.setContent(`<style>${css}body{width:${w}px;height:${h}px}</style>${body}`);
-  await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({path: media + name});
-  await page.close();
-}
-await browser.close();
-console.log('banner.png and logo.png written to', media);
+const label = ([tier, speed], x, bottom, w, size = 18) => text(`left:${x}px;width:${w}px;bottom:${bottom}px;text-align:center;font:850 27px/1 Brand;color:${ink}`, tier)
+  + text(`left:${x}px;width:${w}px;bottom:${bottom - 23}px;text-align:center;font:650 ${size}px/1 Brand;color:${ink}`, `${speed} / min`);
+// Four belts above three, each row on its own strip of floor.
+const beltRow = (first, count) => `<div style="height:235px">${room(floor, 118, TIERS.slice(first, first + count).map((t, i) => {
+  const w = 860 / count, x = i * w;
+  return group([[belt(first + i + 1), 0, 0, 1, 'flat']], {left: x + (w - 205) / 2, bottom: 70, width: 205, height: 150, floor: 118}) + label(t, x, 38, w);
+}).join(''))}</div>`;
+await draw({
+  'banner.png': banner({name: 'Hyperbelt', tagline: 'Faster belts and lifts in seven additional tiers', floor, ink,
+    models: [[lift(3), 134, 40, 40], [lift(6), 166, 24, 40], [belt(6), 0, 44, 92, 'flat'], [belt(4), 20, 29, 92, 'flat'], [belt(3), 40, 14.5, 92, 'flat'], [belt(1), 60, 0, 92, 'flat']]}),
+  'logo.png': logo([[lift(6), 76, 22, 36], [belt(6), 0, 26, 78, 'flat'], [belt(3), 16, 13, 78, 'flat'], [belt(1), 32, 0, 78, 'flat']]),
+  'lineup-belts.png': [860, 470, beltRow(0, 4) + beltRow(4, 3)],
+  'lineup-lifts.png': [860, 330, room(floor, 118, TIERS.map((t, i) => {
+    const w = 836 / 7, x = 12 + i * w;
+    return group([[lift(i + 1), 0, 0, 1]], {left: x, bottom: 74, width: w, height: 236, floor: 118}) + label(t, x, 38, w, 15.5);
+  }).join(''))],
+});
