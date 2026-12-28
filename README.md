@@ -19,6 +19,10 @@ Built for Satisfactory 1.2.6 (CL520140) with SML 3.12.1. Windows client, plus Wi
 3. To change a tier's speed, open pause menu > **Mod Savegame Settings**.
 4. Look at a placed Hyperbelt or Hyperlift to see its speed.
 
+![Hyperbelt Mk.1 to Mk.6 and the Flux, with their default speeds: 2,400, 10,000, 30,000, 60,000, 90,000 and 120,000 a minute, and up to 240,000 on the Flux](docs/media/lineup-belts.png)
+
+![Hyperlift Mk.1 to Mk.6 and the Flux, at the same speeds as the belts](docs/media/lineup-lifts.png)
+
 | Tier | Default speed | Research (MAM) | Belt (lift costs double) |
 | --- | --- | --- | --- |
 | Mk.1 | 2,400 / min | 100 Alclad Aluminum Sheet, 100 Aluminum Casing, 50 Computer | 2 Alclad Aluminum Sheet |
