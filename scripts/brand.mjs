@@ -42,6 +42,8 @@ export function group(models, {left, bottom, width, height, floor, lift = 0}) {
     + at.map(([m, X, Y, w]) => `<img class=p src="${load(m[0]).url}" style="left:${X}px;bottom:${Y}px;width:${w}px">`).join('');
 }
 export const room = (floorColour, floor, body, radius = 0) => `<div style="position:relative;height:100%;overflow:hidden;border-radius:${radius}px;background:linear-gradient(to top,${floorColour} ${floor}px,#fff ${floor}px)">${body}<div class=p style="inset:0;border:2px solid #D3DADE;border-radius:${radius}px"></div></div>`;
+// Plain white, for the line-ups inside a page.
+export const plain = body => `<div style="position:relative;height:100%;background:#fff">${body}</div>`;
 export const text = (style, words) => `<div class=p style="white-space:nowrap;${style}">${words}</div>`;
 
 // The two pictures every mod has: [width, height, body, scale]. modelsLeft: where the banner's models start, further right for a long name.
