@@ -6,11 +6,12 @@ const env = process.env, root = new URL('../', import.meta.url).pathname;
 const {chromium} = await import(env.PLAYWRIGHT ?? 'playwright');
 const media = root + 'docs/media/';
 
-// A picture (path from the repo's root) cut to its edges: its data URL, its shape (height / width), and x0..x1, the part of its
+// A picture (path from the repo's root) cut to the edges of what is solid in it: its data URL, its shape (height / width), and x0..x1, the part of its
 // width that stands on the floor, which is the columns whose lowest pixel is near the bottom.
 const cache = {};
 export const load = f => cache[f] ??= (() => {
-  const b = execFileSync('magick', [root + f, '-trim', '+repage', '-resize', '1000x1000>', 'png:-'], {maxBuffer: 1e8});
+  const edges = execFileSync('magick', [root + f, '-alpha', 'extract', '-threshold', '50%', '-format', '%@', 'info:']).toString();
+  const b = execFileSync('magick', [root + f, '-crop', edges, '+repage', '-resize', '1000x1000>', 'png:-'], {maxBuffer: 1e8});
   const w = b.readUInt32BE(16), h = b.readUInt32BE(20);
   const a = execFileSync('magick', ['png:-', '-alpha', 'extract', '-depth', '8', 'gray:-'], {input: b, maxBuffer: 1e8});
   let x0 = w, x1 = 0;
@@ -38,7 +39,7 @@ export function group(models, {left, bottom, width, height, floor, lift = 0}) {
   const s = Math.min(width / (x1 - x0), height / (y1 - y0));
   const l = left + (width - (x1 - x0) * s) / 2, b = bottom + Math.min(lift, (height - (y1 - y0) * s) / 2);
   const at = models.map(m => [m, l + (m[1] - x0) * s, b + (m[2] - y0) * s, m[3] * s]);
-  return `<div class=p style="left:0;right:0;bottom:0;height:${floor}px;overflow:hidden;opacity:.25">${at.map(a => shadow(...a)).join('')}</div>`
+  return `<div class=p style="left:0;right:0;bottom:0;height:${floor}px;overflow-y:clip;opacity:.25">${at.map(a => shadow(...a)).join('')}</div>`
     + at.map(([m, X, Y, w]) => `<img class=p src="${load(m[0]).url}" style="left:${X}px;bottom:${Y}px;width:${w}px">`).join('');
 }
 export const room = (floorColour, floor, body, radius = 0) => `<div style="position:relative;height:100%;overflow:hidden;border-radius:${radius}px;background:linear-gradient(to top,${floorColour} ${floor}px,#fff ${floor}px)">${body}<div class=p style="inset:0;border:2px solid #D3DADE;border-radius:${radius}px"></div></div>`;
@@ -53,14 +54,25 @@ export const banner = ({name, tagline, floor, ink, models, modelsLeft = 930}) =>
   + text(`left:84px;bottom:57px;font:650 38px/1.2 Brand;color:${ink}`, tagline)), 2];
 export const logo = models => [400, 400, room('#E9EDEF', 184, group(models, {left: 28, bottom: 42, width: 344, height: 326, floor: 184, lift: 26}), 48), 2.56];
 
-export async function draw(pages) {
+// Labelled models on plain white. Each card is [file, name, notes, {width, cell, kind}]; width is the most the picture may take,
+// and picture how high it may be. Sizes suit an 860px page.
+export const lineup = (ink, cards, {cell, picture, name = 23, note = 16}) => plain(`<div style="height:100%;display:flex;flex-wrap:wrap;align-items:flex-end;align-content:space-evenly;justify-content:center;gap:0 14px;padding:6px 8px">${cards.map(([file, title, notes, own = {}]) => {
+  const w = own.cell ?? cell, width = own.width ?? w - 24, height = Math.min(picture, width * load(file).shape);
+  return `<div class=card style="width:${w}px;text-align:center;white-space:nowrap;color:${ink}"><div style="position:relative;height:${height + 16}px">${group([[file, 0, 0, 1, own.kind]], {left: (w - width) / 2, bottom: 16, width, height, floor: height})}</div>
+    <div style="font:850 ${name}px/1.15 Brand">${title}</div>${[notes].flat().map(n => `<div style="font:650 ${note}px/1.3 Brand">${n}</div>`).join('')}</div>`;
+}).join('')}</div>`);
+
+// css: more rules, for pages that draw a game window.
+export async function draw(pages, more = '') {
   const font = readFileSync(root + 'assets/vendor/BigShoulders/BigShoulders.ttf').toString('base64');
-  const css = `@font-face{font-family:Brand;src:url(data:font/ttf;base64,${font});font-weight:100 900}*{box-sizing:border-box;margin:0}body{overflow:hidden;background:transparent}.p{position:absolute}`;
+  const css = `@font-face{font-family:Brand;src:url(data:font/ttf;base64,${font});font-weight:100 900}*{box-sizing:border-box;margin:0}body{overflow:hidden;background:transparent}.p{position:absolute}${more}`;
   const browser = await chromium.launch(env.CHROME ? {executablePath: env.CHROME} : {});
   await Promise.all(Object.entries(pages).map(async ([name, [width, height, body, scale = 2]]) => {
     const page = await browser.newPage({viewport: {width, height}, deviceScaleFactor: scale});
     await page.setContent(`<style>${css}body{width:${width}px;height:${height}px}</style>${body}`);
     await page.evaluate(() => document.fonts.ready);
+    const wide = await page.evaluate(() => [...document.querySelectorAll('.card')].filter(c => c.scrollWidth > c.clientWidth + 14).map(c => c.innerText.trim().split('\n')[0]));
+    if (wide.length) console.warn(`${name}: too wide for its space: ${wide.join(', ')}`);
     await page.screenshot({path: media + name, omitBackground: true});
   }));
   await browser.close();
