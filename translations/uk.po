@@ -107,8 +107,8 @@ msgstr "Показувати на вкладці Hyper у меню будівн�
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,HyperTabTip"
-msgid "Off: Hyperbelts and Hyperlifts sit in the Logistics tab, each just after the vanilla belts or lifts.\n\nOn: they move to their own Hyper tab, which Hyperpipes and Hyperspawner share when installed."
-msgstr "Вимк.: стрічки Hyperbelt і підіймачі Hyperlift розташовані на вкладці «Логістика», одразу після стандартних стрічок і підіймачів.\n\nУвімк.: вони переходять на окрему вкладку Hyper, спільну з Hyperpipes і Hyperspawner, якщо їх установлено."
+msgid "Off: Hyperbelts and Hyperlifts sit in the Logistics tab, each just after the vanilla belts or lifts.\n\nOn: they move to their own Hyper tab, which the other Hyper mods share when installed."
+msgstr "Вимк.: стрічки Hyperbelt і підіймачі Hyperlift розташовані на вкладці «Логістика», одразу після стандартних стрічок і підіймачів.\n\nУвімк.: вони переходять на окрему вкладку Hyper, спільну з іншими модами Hyper, якщо їх установлено."
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,Info"

@@ -1024,7 +1024,7 @@ UHyperbeltConfig::UHyperbeltConfig()
     Tab->DisplayName = NSLOCTEXT("Hyperbelt", "HyperTabName", "Show in the Hyper build menu tab");
     Tab->Tooltip = NSLOCTEXT("Hyperbelt", "HyperTabTip",
                              "Off: Hyperbelts and Hyperlifts sit in the Logistics tab, each just after the vanilla belts or lifts.\n\nOn: they "
-                             "move to their own Hyper tab, which Hyperpipes and Hyperspawner share when installed.");
+                             "move to their own Hyper tab, which the other Hyper mods share when installed.");
     Tab->DefaultValue = Tab->Value = false;
     Section->SectionProperties.Add(HyperTabKey, Tab);
     RootSection = Section;

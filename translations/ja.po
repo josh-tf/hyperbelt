@@ -107,8 +107,8 @@ msgstr "建設メニューのHyperタブに表示"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,HyperTabTip"
-msgid "Off: Hyperbelts and Hyperlifts sit in the Logistics tab, each just after the vanilla belts or lifts.\n\nOn: they move to their own Hyper tab, which Hyperpipes and Hyperspawner share when installed."
-msgstr "オフ: HyperbeltとHyperliftはロジスティクスタブで、バニラのベルトやリフトのすぐ後ろに並ぶ。\n\nオン: 専用のHyperタブに移動する。HyperpipesとHyperspawnerを導入している場合は、同じタブを共有する。"
+msgid "Off: Hyperbelts and Hyperlifts sit in the Logistics tab, each just after the vanilla belts or lifts.\n\nOn: they move to their own Hyper tab, which the other Hyper mods share when installed."
+msgstr "オフ: HyperbeltとHyperliftはロジスティクスタブで、バニラのベルトやリフトのすぐ後ろに並ぶ。\n\nオン: 専用のHyperタブに移動する。他のHyper系MODを導入している場合は、同じタブを共有する。"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,Info"

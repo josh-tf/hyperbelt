@@ -107,8 +107,8 @@ msgstr "顯示在建造選單的 Hyper 分頁中"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,HyperTabTip"
-msgid "Off: Hyperbelts and Hyperlifts sit in the Logistics tab, each just after the vanilla belts or lifts.\n\nOn: they move to their own Hyper tab, which Hyperpipes and Hyperspawner share when installed."
-msgstr "關閉：Hyperbelt 輸送帶和 Hyperlift 輸送梯位於「物流」分頁，分別排在原版輸送帶和輸送梯之後。\n\n開啟：它們會移至獨立的 Hyper 分頁；若已安裝 Hyperpipes 和 Hyperspawner，則共用該分頁。"
+msgid "Off: Hyperbelts and Hyperlifts sit in the Logistics tab, each just after the vanilla belts or lifts.\n\nOn: they move to their own Hyper tab, which the other Hyper mods share when installed."
+msgstr "關閉：Hyperbelt 輸送帶和 Hyperlift 輸送梯位於「物流」分頁，分別排在原版輸送帶和輸送梯之後。\n\n開啟：它們會移至獨立的 Hyper 分頁；若已安裝其他 Hyper 系列模組，則共用該分頁。"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,Info"

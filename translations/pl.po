@@ -107,8 +107,8 @@ msgstr "Pokazuj w zakładce „Hyper” menu budowy"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,HyperTabTip"
-msgid "Off: Hyperbelts and Hyperlifts sit in the Logistics tab, each just after the vanilla belts or lifts.\n\nOn: they move to their own Hyper tab, which Hyperpipes and Hyperspawner share when installed."
-msgstr "Wył.: Hyperbelty i Hyperlifty są w zakładce „Logistyka”, tuż za zwykłymi taśmociągami i podnośnikami.\n\nWł.: trafiają do osobnej zakładki „Hyper”, wspólnej z modami Hyperpipes i Hyperspawner, jeśli są zainstalowane."
+msgid "Off: Hyperbelts and Hyperlifts sit in the Logistics tab, each just after the vanilla belts or lifts.\n\nOn: they move to their own Hyper tab, which the other Hyper mods share when installed."
+msgstr "Wył.: Hyperbelty i Hyperlifty są w zakładce „Logistyka”, tuż za zwykłymi taśmociągami i podnośnikami.\n\nWł.: trafiają do osobnej zakładki „Hyper”, wspólnej z innymi modami Hyper, jeśli są zainstalowane."
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,Info"
