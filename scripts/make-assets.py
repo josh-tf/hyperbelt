@@ -228,12 +228,12 @@ unreal.EditorAssetLibrary.save_loaded_asset(normal)
 
 
 def add_lods(mesh, name):
-    """Half the triangles from 30% of the screen and a fifth from 10%, so distant lifts cost what distant vanilla ones
+    """Half the triangles from 15% of the screen and a fifth from 5% (sooner, their edges visibly bend), so distant lifts cost what distant vanilla ones
     do (they were full detail at any range). Not on belts: their mesh bends along the spline, and a reduced one kinks."""
     options = unreal.StaticMeshReductionOptions()
     options.set_editor_property("auto_compute_lod_screen_size", False)
     levels = []
-    for triangles, screen in ((1.0, 1.0), (0.5, 0.3), (0.2, 0.1)):
+    for triangles, screen in ((1.0, 1.0), (0.5, 0.15), (0.2, 0.05)):
         level = unreal.StaticMeshReductionSettings()
         level.set_editor_property("percent_triangles", triangles)
         level.set_editor_property("screen_size", screen)
