@@ -107,8 +107,8 @@ msgstr "건설 메뉴의 Hyper 탭에 표시"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,HyperTabTip"
-msgid "Off: Hyperbelts and Hyperlifts sit in the Logistics tab, each just after the vanilla belts or lifts.\n\nOn: they move to their own Hyper tab, which Hyperpipes and Hyperspawner share when installed."
-msgstr "꺼짐: Hyperbelt와 Hyperlift가 물류 탭에서 각각 바닐라 벨트와 리프트 바로 뒤에 표시됩니다.\n\n켜짐: 전용 Hyper 탭으로 이동합니다. Hyperpipes와 Hyperspawner가 설치되어 있으면 이 탭을 함께 사용합니다."
+msgid "Off: Hyperbelts and Hyperlifts sit in the Logistics tab, each just after the vanilla belts or lifts.\n\nOn: they move to their own Hyper tab, which the other Hyper mods share when installed."
+msgstr "꺼짐: Hyperbelt와 Hyperlift가 물류 탭에서 각각 바닐라 벨트와 리프트 바로 뒤에 표시됩니다.\n\n켜짐: 전용 Hyper 탭으로 이동합니다. 다른 Hyper 모드가 설치되어 있으면 이 탭을 함께 사용합니다."
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,Info"

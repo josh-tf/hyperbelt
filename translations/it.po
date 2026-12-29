@@ -107,8 +107,8 @@ msgstr "Mostra nella scheda Hyper del menu di costruzione"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,HyperTabTip"
-msgid "Off: Hyperbelts and Hyperlifts sit in the Logistics tab, each just after the vanilla belts or lifts.\n\nOn: they move to their own Hyper tab, which Hyperpipes and Hyperspawner share when installed."
-msgstr "Disattivato: Hyperbelt e Hyperlift si trovano nella scheda Logistica, subito dopo i nastri trasportatori o i nastri verticali del gioco base.\n\nAttivato: passano nella propria scheda Hyper, condivisa con Hyperpipes e Hyperspawner se installati."
+msgid "Off: Hyperbelts and Hyperlifts sit in the Logistics tab, each just after the vanilla belts or lifts.\n\nOn: they move to their own Hyper tab, which the other Hyper mods share when installed."
+msgstr "Disattivato: Hyperbelt e Hyperlift si trovano nella scheda Logistica, subito dopo i nastri trasportatori o i nastri verticali del gioco base.\n\nAttivato: passano nella propria scheda Hyper, condivisa con le altre mod Hyper se installate."
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,Info"

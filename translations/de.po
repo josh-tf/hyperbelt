@@ -107,8 +107,8 @@ msgstr "Im Baumenü unter „Hyper“ anzeigen"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,HyperTabTip"
-msgid "Off: Hyperbelts and Hyperlifts sit in the Logistics tab, each just after the vanilla belts or lifts.\n\nOn: they move to their own Hyper tab, which Hyperpipes and Hyperspawner share when installed."
-msgstr "Aus: Hyperbelts und Hyperlifts stehen in der Registerkarte „Logistik“, jeweils direkt nach den Förderbändern und Förderliften des Grundspiels.\n\nAn: Sie kommen in eine eigene Registerkarte „Hyper“, die sich auch Hyperpipes und Hyperspawner teilen, falls installiert."
+msgid "Off: Hyperbelts and Hyperlifts sit in the Logistics tab, each just after the vanilla belts or lifts.\n\nOn: they move to their own Hyper tab, which the other Hyper mods share when installed."
+msgstr "Aus: Hyperbelts und Hyperlifts stehen in der Registerkarte „Logistik“, jeweils direkt nach den Förderbändern und Förderliften des Grundspiels.\n\nAn: Sie kommen in eine eigene Registerkarte „Hyper“, die sich auch die anderen Hyper-Mods teilen, falls installiert."
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,Info"

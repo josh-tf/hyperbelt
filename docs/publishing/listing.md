@@ -41,7 +41,7 @@ Hyperbelt does neither. It steps only the fast belts and the buildings on their 
 2. Build a Hyperbelt or Hyperlift from the build menu's **Hyperbelts** and **Hyperlifts** sections.
 3. Turn a tier up or down in pause menu > **Mod Savegame Settings**.
 
-Prefer one place for them all? Turn on **Show in the Hyper build menu tab** in pause menu > **Mods** > **Hyperbelt**. It's shared with Hyperpipes and Hyperspawner.
+Prefer one place for them all? Turn on **Show in the Hyper build menu tab** in pause menu > **Mods** > **Hyperbelt**. It's shared with the other Hyper mods.
 
 ## Speeds and costs
 
