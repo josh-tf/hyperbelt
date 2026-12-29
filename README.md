@@ -61,6 +61,16 @@ A belt chain at or below the vanilla Mk.6's 1,200 a minute runs exactly as the g
 
 Use the same mod version on host and clients, and keep a backup of saves you test with.
 
+## Works with
+
+None of these are needed, but they work well together:
+
+- **[Hypermachines](https://github.com/josh-tf/hypermachines)**: one belt feeds a machine of the same tier.
+- **[Teleport Logistics](https://github.com/josh-tf/teleport-logistics)**: one Item Teleporter takes a Flux at its full 240,000 items a minute.
+- **[Hypermonitors](https://github.com/josh-tf/hypermonitors)**: monitors show the real rate of every Hyperbelt.
+- **[Hyperspawner](https://github.com/josh-tf/hyperspawner)**: fills a Flux to test a line before you build the factory behind it.
+- **[Hypertweaks](https://github.com/josh-tf/hypertweaks)**: its longer belts and lifts, and belts without poles, work with Hyperbelts and Hyperlifts too.
+
 ## Help translate
 
 Versions after 0.11.0 follow your game's language. Hyperbelt comes in English, German, French, Italian, Spanish, Brazilian Portuguese, Polish, Russian, Ukrainian, Japanese, Korean, and Simplified and Traditional Chinese.
