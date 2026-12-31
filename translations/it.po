@@ -26,19 +26,29 @@ msgid "Cancel"
 msgstr "Annulla"
 
 #: Hyperbelt.cpp
+msgctxt "Hyperbelt,BoxClose"
+msgid "Close"
+msgstr "Chiudi"
+
+#: Hyperbelt.cpp
 msgctxt "Hyperbelt,BoxHint"
 msgid "{0} to {1}, rounded to the nearest 100. Sets every Flux belt and lift joined to this one."
 msgstr "Da {0} a {1}, con arrotondamento al centinaio più vicino. Vale per tutti i nastri Flux, anche verticali, collegati a questo."
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,BoxKeys"
-msgid "Enter to set · E or Esc to close"
-msgstr "Enter per impostare · E o Esc per chiudere"
+msgid "Enter to set · {0} or Esc to close"
+msgstr "Enter per impostare · {0} o Esc per chiudere"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,BoxLabel"
 msgid "SPEED (ITEMS PER MINUTE)"
 msgstr "VELOCITÀ (OGGETTI AL MINUTO)"
+
+#: Hyperbelt.cpp
+msgctxt "Hyperbelt,BoxNotANumber"
+msgid "Type a number."
+msgstr "Inserisci un numero."
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,BoxNow"

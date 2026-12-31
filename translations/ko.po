@@ -26,19 +26,29 @@ msgid "Cancel"
 msgstr "취소"
 
 #: Hyperbelt.cpp
+msgctxt "Hyperbelt,BoxClose"
+msgid "Close"
+msgstr "닫기"
+
+#: Hyperbelt.cpp
 msgctxt "Hyperbelt,BoxHint"
 msgid "{0} to {1}, rounded to the nearest 100. Sets every Flux belt and lift joined to this one."
 msgstr "{0}~{1}, 100 단위로 반올림됩니다. 연결된 모든 Flux 벨트와 리프트에 적용됩니다."
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,BoxKeys"
-msgid "Enter to set · E or Esc to close"
-msgstr "Enter로 설정 · E 또는 Esc로 닫기"
+msgid "Enter to set · {0} or Esc to close"
+msgstr "Enter로 설정 · {0} 또는 Esc로 닫기"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,BoxLabel"
 msgid "SPEED (ITEMS PER MINUTE)"
 msgstr "속도(분당 아이템 수)"
+
+#: Hyperbelt.cpp
+msgctxt "Hyperbelt,BoxNotANumber"
+msgid "Type a number."
+msgstr "숫자를 입력하세요."
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,BoxNow"
