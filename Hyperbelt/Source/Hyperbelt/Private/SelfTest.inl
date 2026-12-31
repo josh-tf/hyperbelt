@@ -212,8 +212,18 @@ struct FHyperbeltSelfTest
                               FString::Printf(TEXT("sink switched on for a second: %d plates left the container, %lld points (want over 200, and 6 for each not on the belt)"), Sink.Taken(), Scored));
                         State->SetCheatNoPower(false);
                         Sink.Remove();
-                        Box.Remove();
-                        Then();
+                        // No time for the fast pass: every belt still gets one step a frame, so it slows down and loses nothing.
+                        const double Limit = MaxPassMs;
+                        MaxPassMs = 0.0;
+                        const int32 Had = FFed::Count(Cast<AFGBuildableStorage>(Box.To));
+                        Later(Store, [=] {
+                            MaxPassMs = Limit;
+                            const int32 Now = FFed::Count(Cast<AFGBuildableStorage>(Box.To)), OnBelt = Box.Taken() - Now;
+                            Check(Now > Had && Now - Had < 100 && OnBelt >= 0 && OnBelt < 20,
+                                  FString::Printf(TEXT("out of time, the belt delivered %d in a second (want 1 to 99), %d plates on it (want 0 to 19)"), Now - Had, OnBelt));
+                            Box.Remove();
+                            Then();
+                        });
                     });
                 });
             });

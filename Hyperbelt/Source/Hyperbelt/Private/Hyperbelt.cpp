@@ -522,6 +522,13 @@ uint32 PassFrames = 0;
 float Carry = 0.f;
 // A 240,000/min Flux needs 160 rounds a frame on a 30 Hz dedicated server; 256 covers that down to about 19 fps.
 constexpr int32 MaxRounds = 256;
+// The most time the pass may take in one frame. A factory with thousands of busy fast belts needed 800,000 steps a frame, 0.4 s on
+// the game thread: 1 to 3 fps, with the belts far behind anyway. Past this the belts with the most steps get fewer, so the fastest
+// slow down first, and nothing is lost: no item moves further per step.
+double MaxPassMs = 25.0; // not constexpr: the self-test sets it to 0
+// What a step has cost lately (ms); the first frame's is a guess.
+double StepMs = 0.0005;
+int32 PassCapped = 0; // frames the limit held back, for the log
 constexpr float MaxCarry = 0.5f; // ponytail: past half a second behind (fps stuck below the cap), belts deliver less
 
 // Lets the pass call a building's input pull, which the game keeps protected. Adds nothing to the base class.
@@ -665,7 +672,8 @@ void FastPass(AFGBuildableSubsystem *, float DeltaTime, ELevelTick TickType)
         float Speed;         // cm/s; an end building takes its fastest chain's, a merger all its chains' together
         enum { Chain, Attachment, Factory } Kind;
         int32 Ticks = 0; // steps scheduled this frame
-        int32 Full = 0;  // steps its speed needs this frame
+        int32 Full = 0;  // steps it gets this frame when it isn't idle: what its speed needs, or StepCap
+        float Time = 0.f; // of one step
         // Idle: nothing on the chain entered, left or moved at the front all last frame (empty, or backed up). It then
         // gets one probe step, in the first round, and only if that step changes something runs its other steps, right
         // away. An end building is idle while every chain feeding it is; it then steps only with a woken chain.
@@ -730,10 +738,36 @@ void FastPass(AFGBuildableSubsystem *, float DeltaTime, ELevelTick TickType)
     // Each chain and end building only gets the steps its own speed needs, spread evenly over the rounds, so a
     // 10,000 belt next to a 240,000 Flux steps 7 times a frame, not 160. Same time step for all of a chain's steps.
     int32 Ticks = 0, Needed = 0;
+    static TArray<int32> Wants; // how many entries that aren't idle need this many steps
+    Wants.Reset();
+    Wants.SetNumZeroed(Rounds + 1);
     for (FFast &Entry : Fast)
     {
         Needed += Entry.Full = FMath::Clamp(FMath::CeilToInt32(Entry.Speed * Simulated / MaxStepDistance), 1, Rounds);
+        Entry.Time = Simulated / Entry.Full;
+        ++Wants[Entry.bIdle ? 0 : Entry.Full];
+    }
+    // The most steps an entry may have for all of them to fit in MaxPassMs: raised one at a time while there is room.
+    const double Room = MaxPassMs / StepMs;
+    int32 StepCap = 0;
+    int64 Planned = 0;
+    for (int32 Above = Fast.Num() - Wants[0]; StepCap < Rounds && Above > 0 && (StepCap == 0 || Planned + Above <= Room); Above -= Wants[StepCap])
+    {
+        Planned += Above;
+        ++StepCap;
+    }
+    StepCap = FMath::Max(StepCap, 1);
+    bool bCapped = false;
+    for (FFast &Entry : Fast)
+    {
+        bCapped |= !Entry.bIdle && Entry.Full > StepCap;
+        Entry.Full = FMath::Min(Entry.Full, StepCap); // an idle one too: it may wake
         Ticks += Entry.Ticks = !Entry.bIdle ? Entry.Full : Entry.Kind == FFast::Chain ? 1 : 0;
+    }
+    if (bCapped)
+    {
+        ++PassCapped;
+        Carry = 0.f; // there is no spare time to make it up in
     }
     // Step k of an entry with N steps falls in round ceil((k + 1) * Rounds / N) - 1. Bucketed by round in entry order
     // (a counting sort), so a round costs only the steps due in it, and a building still steps right after the chain
@@ -755,8 +789,8 @@ void FastPass(AFGBuildableSubsystem *, float DeltaTime, ELevelTick TickType)
             Due[Fill[RoundOf(Fast[At], Step)]++] = {At, Step};
     const uint8 SavedStep = CurrentSubStep ? *CurrentSubStep : 0, SavedMax = CurrentSubStepMax ? *CurrentSubStepMax : 0;
     // One step of an entry: what a vanilla sub-step sees, with per-frame upkeep on the entry's first and last step only.
-    const auto Run = [Simulated](const FFast &Entry, int32 Step) {
-        const float Time = Simulated / Entry.Full;
+    const auto Run = [](const FFast &Entry, int32 Step) {
+        const float Time = Entry.Time;
         if (CurrentSubStep)
         {
             *CurrentSubStep = uint8(FMath::Min(Step, 255));
@@ -803,7 +837,10 @@ void FastPass(AFGBuildableSubsystem *, float DeltaTime, ELevelTick TickType)
             Ran += Entry.Full - 1 + (Sink ? Entry.Full : 0);
         }
     bInFastPass = false;
-    StepCycles += FPlatformTime::Cycles64() - StepStart;
+    const uint64 Stepped = FPlatformTime::Cycles64() - StepStart;
+    StepCycles += Stepped;
+    if (Ran > 0) // eased, so one odd frame doesn't swing the limit
+        StepMs = FMath::Clamp(FMath::Lerp(StepMs, FPlatformTime::ToMilliseconds64(Stepped) / Ran, 0.2), 0.00005, 0.05);
     NowStates.Reset();
     for (const FFast &Entry : Fast)
         if (Entry.Kind == FFast::Chain && IsValid(Entry.Actor))
@@ -838,13 +875,13 @@ void FastPass(AFGBuildableSubsystem *, float DeltaTime, ELevelTick TickType)
     const uint64 Frames = GFrameCounter - LastFrame;
     UE_LOG(LogHyperbelt, Display,
            TEXT("Fast pass, last %.0f s: fastest belt %.0f items/min, %.1f chains, %.1f end buildings, %.1f rounds and %.1f steps per frame (%.1f more skipped as idle); "
-                "%.3f ms per frame, %.3f of it in belt and building ticks (%llu frames, %.0f fps)"),
+                "%.3f ms per frame, %.3f of it in belt and building ticks (%llu frames, %.0f fps); %d frames at the %.0f ms limit"),
            Seconds, FastestSeen.exchange(0.f) / AFGBuildableConveyorBase::ITEM_SPACING * 60.f, float(PassChains) / PassFrames,
            float(PassSinks) / PassFrames, float(PassRounds) / PassFrames, float(PassTicks) / PassFrames, float(Skipped) / PassFrames, FPlatformTime::ToMilliseconds64(PassCycles) / PassFrames, FPlatformTime::ToMilliseconds64(StepCycles) / PassFrames, Frames,
-           Frames / Seconds);
+           Frames / Seconds, PassCapped, MaxPassMs);
     LastLog = Now;
     LastFrame = GFrameCounter;
-    PassChains = PassSinks = PassRounds = PassTicks = Skipped = 0;
+    PassChains = PassSinks = PassRounds = PassTicks = Skipped = PassCapped = 0;
     PassCycles = StepCycles = 0;
     PassFrames = 0;
 }
