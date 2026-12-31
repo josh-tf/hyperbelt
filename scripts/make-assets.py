@@ -3,6 +3,8 @@
 Per tier: a belt and a lift (empty children of the vanilla Mk.6, so they inherit hologram and behaviour), plus a
 build menu descriptor and a recipe for each. Speeds, names and recipe products are set at runtime from the settings.
 """
+from pathlib import Path
+
 import unreal
 
 TIERS = (1, 2, 3, 4, 5, 6, 7)  # Mk.1 to Mk.6, then the Flux as 7 (named at runtime)
@@ -33,8 +35,6 @@ for tier in TIERS:
 
 # The belt and lift models: the game's Mk.6 ones with our lights (scripts/make-lift.py writes them into
 # assets/derived), and the small textures for those lights (scripts/make-model.py).
-from pathlib import Path
-
 
 def table_text(key):
     """Translatable text from the string table Hyperbelt.cpp registers; a plain Python string would stay English."""

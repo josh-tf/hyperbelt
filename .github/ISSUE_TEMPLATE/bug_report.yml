@@ -1,0 +1,39 @@
+name: Report a problem
+description: Something is broken or not as you expected.
+labels: [bug]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened, and what did you expect?
+      description: Steps to make it happen again help the most. Screenshots are welcome.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Mod version and game version
+      placeholder: Mod 1.2.3, Satisfactory 1.2.6, SML 3.12.1
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where are you playing?
+      options:
+        - Single player
+        - Multiplayer, as the host
+        - Multiplayer, as a guest
+        - Dedicated server, Windows
+        - Dedicated server, Linux
+    validations:
+      required: true
+  - type: textarea
+    id: mods
+    attributes:
+      label: Other mods you have installed
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Drag in FactoryGame.log from `%LOCALAPPDATA%\FactoryGame\Saved\Logs`, or the debug file from the mod manager.

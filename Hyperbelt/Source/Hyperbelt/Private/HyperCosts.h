@@ -1,6 +1,6 @@
 #pragma once
-// The per-save costs setting: Standard, Early game or Free. Hyperbelt, Hyperpipes, Hypermachines and Hyperdrones each have this same
-// file, so a change here goes in all four. Include it in one .cpp only: its state is that file's own.
+// The per-save costs setting: Standard, Early game or Free. Every Hyper mod with costs has this same file, so a change here
+// goes in all of them. Include it in one .cpp only: its state is that file's own.
 #include "Containers/Ticker.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"

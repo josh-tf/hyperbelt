@@ -2,6 +2,7 @@
 """Refresh translations/*.po from the source, and compile them for the game.
 
     scripts/localize.py                    refresh the .po files
+    scripts/localize.py --check            only check the .po files as they are (needs no Unreal; scripts/lint.sh runs it)
     scripts/localize.py --install PLUGIN   also put the compiled translations in that staged plugin (the build does this)
 
 The English text lives in the C++ source, so en.po is output only: change English there. To add a language, copy
@@ -24,6 +25,7 @@ plugin = plugin_file.stem
 toolchains = Path(os.environ.get("TOOLCHAINS", Path.home() / "development/satisfactory/.toolchains"))
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("--engine", type=Path, default=toolchains / "UnrealEngineCSS")
+parser.add_argument("--check", action="store_true")
 parser.add_argument("--install", type=Path, metavar="PLUGIN")
 args = parser.parse_args()
 editor = args.engine / "Engine/Binaries" / ("Win64/UnrealEditor-Cmd.exe" if os.name == "nt" else "Linux/UnrealEditor-Cmd")
@@ -43,6 +45,31 @@ def tidy(text):
     header, *entries = text.rstrip("\n").split("\n\n")
     entries.sort(key=lambda entry: re.search(r"^msgctxt .*", entry, flags=re.M).group())
     return "\n\n".join([header, *entries]) + text[len(text.rstrip("\n")):]
+
+
+def read_entries(language, text):
+    """(context, English, translation) of each string in a .po, which must keep the English one's placeholders."""
+    entries = re.findall(r'^msgctxt (.*)\nmsgid (.*\n(?:".*"\n)*)msgstr (.*\n(?:".*"\n)*)', text + "\n", flags=re.M)
+    for context, english, translated in entries:
+        # Unreal does not compare these, and a wrong one shows as a raw {3} in the game.
+        if translated.strip() != '""' and set(re.findall(r"{\w+}", english)) != set(re.findall(r"{\w+}", translated)):
+            sys.exit(f"translations/{language}.po: {context} must keep the placeholders of {english.strip()}")
+    return entries
+
+
+if args.check:
+    texts = {language: (translations / f"{language}.po").read_text(encoding="utf-8-sig") for language in languages}
+    strings = {language: [entry[:2] for entry in read_entries(language, text)] for language, text in texts.items()}
+    for language, text in texts.items():
+        for number, line in enumerate(text.splitlines(), 1):
+            if line and not re.fullmatch(r'#.*|(msg(ctxt|id|str) )?"([^"\\]|\\.)*"', line):
+                sys.exit(f"translations/{language}.po:{number}: not a comment or a line in quotes (a quote inside needs a backslash): {line}")
+        if len(strings[language]) != len(re.findall(r"^msgctxt ", text, flags=re.M)):
+            sys.exit(f"translations/{language}.po: an entry is not msgctxt, msgid, msgstr")
+        if wrong := sorted(set(strings[language]) ^ set(strings["en"])):
+            sys.exit(f"translations/{language}.po: only msgstr may change, but these differ from en.po: {', '.join(sorted({c for c, _ in wrong}))}")
+    print(f"{plugin}: {len(strings['en'])} strings in {len(languages)} languages")
+    sys.exit()
 
 
 with tempfile.TemporaryDirectory(prefix="localize-") as scratch:
@@ -95,7 +122,7 @@ bValidateSafeWhitespace=true
     # Its output goes to a file: helpers it leaves running would hold a pipe open, and this would wait on them forever.
     with open(work / "log.txt", "wb") as log:
         code = subprocess.run([editor, "-run=GatherText", f"-config={config}", "-unattended", "-nosplash", "-nullrhi", "-stdout"],
-                              stdout=log, stderr=subprocess.STDOUT, timeout=600).returncode
+                              stdout=log, stderr=subprocess.STDOUT, timeout=600, check=False).returncode
     output = (work / "log.txt").read_text(encoding="utf-8", errors="replace").splitlines()
     # Conflicting keys and broken plural forms are only warnings to Unreal.
     problems = [line for line in output
@@ -112,15 +139,8 @@ bValidateSafeWhitespace=true
         if not target.exists() or target.read_text(encoding="utf-8-sig") != text:
             target.write_text(text, encoding="utf-8", newline="\n")
             print(f"Updated {target.relative_to(root)}")
-        done = 0
-        entries = re.findall(r'^msgctxt (.*)\nmsgid (.*\n(?:".*"\n)*)msgstr (.*\n(?:".*"\n)*)', text, flags=re.M)
-        for context, english, translated in entries:
-            if translated.strip() == '""':
-                continue
-            done += 1
-            # Unreal does not compare these, and a wrong one shows as a raw {3} in the game.
-            if set(re.findall(r"{\w+}", english)) != set(re.findall(r"{\w+}", translated)):
-                sys.exit(f"{target.relative_to(root)}: {context} must keep the placeholders of {english.strip()}")
+        entries = read_entries(language, text)
+        done = sum(translated.strip() != '""' for _, _, translated in entries)
         print(f"{plugin} {language}: {done}/{len(entries)} strings")
 
     if args.install:

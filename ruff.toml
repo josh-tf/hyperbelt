@@ -1,0 +1,16 @@
+# The same file is in every mod's repo. Run: scripts/lint.sh
+target-version = "py311" # Unreal's own Python runs some of the scripts
+line-length = 180
+
+[lint]
+select = ["B", "E4", "E7", "E9", "F", "I", "PLW1510", "RUF100", "UP"]
+ignore = [
+    "B023", "B905",         # the model scripts use closures at once, and zip lists of a length they know
+    "E701", "E702", "E731", # one-line geometry helpers
+    "E741",
+    "F405",                 # names from the shared Blender parts kit (import *)
+    "UP031",                # "%s" % x is fine
+]
+
+[lint.per-file-ignores]
+"scripts/railcar.py" = ["F821"] # run inside make-models.py, with its names
