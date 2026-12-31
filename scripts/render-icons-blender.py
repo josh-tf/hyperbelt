@@ -171,7 +171,7 @@ PARTS = {"Bottom": ("SM_ConveyorLift_Bottom_01", "TX_ConveyorLift_Albedo", "TX_C
 
 
 def dress(o, materials):
-    for index, slot in enumerate(o.material_slots):
+    for slot in o.material_slots:
         slot.material = materials[slot.material.name.split(".")[0]]
 
 

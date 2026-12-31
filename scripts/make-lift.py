@@ -18,7 +18,6 @@ Positions below are Unreal cm (X forward, Y right, Z up), probed from the real m
 import json
 import struct
 import sys
-from array import array
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
