@@ -22,6 +22,8 @@ The extra work is per fast belt chain, not per factory. A save with three 30,000
 
 Rounds are capped at 256 a frame, enough for a 240,000 Flux on a 30 Hz dedicated server. A frame that needs more (a 240,000 Flux below about 19 fps, or a hitch) steps what it can, and the next frames make up the rest, so throughput still averages out at the setting. Only if the game stays that slow for long does the belt deliver less, rather than slowing the game further.
 
+All that work together also stops at 25 ms a frame. Only very large factories, with thousands of busy fast belts, reach that. The fastest belts then get fewer rounds and deliver less than their setting, and no items are lost. The server log's "Fast pass" line counts the frames at the limit.
+
 ## Multiplayer
 
 All of this runs on the host. A Flux speed typed in on a client is sent to the host, which sets it. Clients are sent the speeds of up to 2,000 belts that run at a speed other than their tier's; past that, a client draws the rest at their tier's speed, while the host still moves their items at the right speed. Use the same mod version on the host and every client.

@@ -17,7 +17,7 @@ touch "$dest/Source/$p/$p.Build.cs" # or the build tool may reuse what it read l
 trap 'rm -rf "$dest"' ERR
 systemd-run --user --scope -q -p MemoryHigh=14G -p MemoryMax=16G -p MemorySwapMax=2G -p CPUWeight=20 \
     env HYPERBELT_SELFTEST=1 bash "$T/UnrealEngineCSS/Engine/Build/BatchFiles/Linux/Build.sh" FactoryServer Linux Shipping \
-    "-Project=$T/sml-project/FactoryGame.uproject" -WaitMutex -MaxParallelActions=8
+    "-Project=$T/sml-project/FactoryGame.uproject" -WaitMutex -MaxParallelActions=4
 rm -rf "$root/out/$p"
 mkdir -p "$root/out/$p"
 cp "$dest/$p.uplugin" "$root/out/$p/"
