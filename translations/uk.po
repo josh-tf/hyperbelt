@@ -26,19 +26,29 @@ msgid "Cancel"
 msgstr "Скасувати"
 
 #: Hyperbelt.cpp
+msgctxt "Hyperbelt,BoxClose"
+msgid "Close"
+msgstr "Закрити"
+
+#: Hyperbelt.cpp
 msgctxt "Hyperbelt,BoxHint"
 msgid "{0} to {1}, rounded to the nearest 100. Sets every Flux belt and lift joined to this one."
 msgstr "Від {0} до {1}, з округленням до 100. Діє на всі стрічки й підіймачі Flux, з’єднані з цією ділянкою."
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,BoxKeys"
-msgid "Enter to set · E or Esc to close"
-msgstr "Enter — задати · E або Esc — закрити"
+msgid "Enter to set · {0} or Esc to close"
+msgstr "Enter — задати · {0} або Esc — закрити"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,BoxLabel"
 msgid "SPEED (ITEMS PER MINUTE)"
 msgstr "ШВИДКІСТЬ (ПРЕДМЕТІВ ЗА ХВИЛИНУ)"
+
+#: Hyperbelt.cpp
+msgctxt "Hyperbelt,BoxNotANumber"
+msgid "Type a number."
+msgstr "Введіть число."
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,BoxNow"

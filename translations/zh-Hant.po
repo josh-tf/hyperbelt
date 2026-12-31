@@ -26,19 +26,29 @@ msgid "Cancel"
 msgstr "取消"
 
 #: Hyperbelt.cpp
+msgctxt "Hyperbelt,BoxClose"
+msgid "Close"
+msgstr "關閉"
+
+#: Hyperbelt.cpp
 msgctxt "Hyperbelt,BoxHint"
 msgid "{0} to {1}, rounded to the nearest 100. Sets every Flux belt and lift joined to this one."
 msgstr "{0} 至 {1}，取整至最接近的 100。對與其相連的所有 Flux 輸送帶和輸送梯生效。"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,BoxKeys"
-msgid "Enter to set · E or Esc to close"
-msgstr "Enter 設定 · E 或 Esc 關閉"
+msgid "Enter to set · {0} or Esc to close"
+msgstr "Enter 設定 · {0} 或 Esc 關閉"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,BoxLabel"
 msgid "SPEED (ITEMS PER MINUTE)"
 msgstr "速度 (每分鐘物品數)"
+
+#: Hyperbelt.cpp
+msgctxt "Hyperbelt,BoxNotANumber"
+msgid "Type a number."
+msgstr "請輸入數字。"
 
 #: Hyperbelt.cpp
 msgctxt "Hyperbelt,BoxNow"
